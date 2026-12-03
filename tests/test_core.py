@@ -1,0 +1,69 @@
+"""Tests for the parts that don't need network: cleaning, checks and Excel.
+
+Run: python -m pytest tests  (or: python tests/test_core.py)
+"""
+import sys
+import types
+from io import BytesIO
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+if "httpx" not in sys.modules:  # allow running without httpx installed
+    sys.modules["httpx"] = types.ModuleType("httpx")
+
+from openpyxl import load_workbook  # noqa: E402
+
+from app.excel import build_workbook  # noqa: E402
+from app.extractor import normalize  # noqa: E402
+
+
+def test_normalize_cleans_types():
+    d = normalize({
+        "document_type": "invoice", "vendor_name": "  Al-Noor Traders ", "currency": "pkr",
+        "invoice_date": "2026-11-14T00:00:00", "subtotal": "27,500", "tax_amount": "Rs 4,950",
+        "total_amount": 32450, "confidence": 1.4,
+        "line_items": [{"description": "Paper", "quantity": "20", "unit_price": "900", "amount": "18,000"},
+                       {"description": "Toner", "quantity": 2, "unit_price": 4750, "amount": 9500}],
+    })
+    assert d["vendor_name"] == "Al-Noor Traders"
+    assert d["currency"] == "PKR"
+    assert d["invoice_date"] == "2026-11-14"
+    assert d["subtotal"] == 27500 and d["tax_amount"] == 4950
+    assert d["confidence"] == 1.0
+    assert d["warnings"] == [], d["warnings"]
+
+
+def test_checks_flag_bad_math():
+    d = normalize({
+        "document_type": "invoice", "vendor_name": "X", "currency": "USD", "invoice_date": "2026-01-01",
+        "subtotal": 100, "tax_amount": 10, "total_amount": 150, "confidence": 0.5,
+        "line_items": [{"description": "A", "quantity": 2, "unit_price": 30, "amount": 50}],
+    })
+    w = " | ".join(d["warnings"])
+    assert "subtotal" in w and "total is" in w and "Line 1" in w and "Low confidence" in w
+
+
+def test_bad_dates_and_missing_total():
+    d = normalize({"document_type": "receipt", "invoice_date": "14/11/2026", "line_items": []})
+    assert d["invoice_date"] is None
+    assert "Total amount not found." in d["warnings"]
+
+
+def test_excel_export():
+    doc = normalize({
+        "document_type": "invoice", "vendor_name": "Al-Noor", "currency": "PKR", "invoice_date": "2026-11-14",
+        "subtotal": 100, "tax_amount": 18, "total_amount": 118, "confidence": 0.9,
+        "line_items": [{"description": "Paper", "quantity": 1, "unit_price": 100, "amount": 100}],
+    })
+    doc["filename"] = "inv.pdf"
+    wb = load_workbook(BytesIO(build_workbook([doc, doc])))
+    assert wb.sheetnames == ["Summary", "Line Items"]
+    s = wb["Summary"]
+    assert s.max_row == 3 and s["C2"].value == "Al-Noor" and s["M2"].value == 118
+    assert wb["Line Items"].max_row == 3
+
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_"):
+            fn(); print("PASS", name)

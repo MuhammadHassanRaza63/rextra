@@ -1,0 +1,64 @@
+"""Prepares uploaded files for vision models that only accept images (e.g. Groq).
+
+- Images: downscaled and re-encoded as JPEG so they stay under API size limits.
+- PDFs: text layer extracted with pypdf; pages rendered to images with pypdfium2
+  (when installed) so scanned PDFs work too.
+"""
+from __future__ import annotations
+
+import base64
+from io import BytesIO
+
+MAX_SIDE = 2000          # px
+MAX_B64_BYTES = 3_500_000
+
+
+def image_to_jpeg_b64(data: bytes) -> str:
+    from PIL import Image, ImageOps
+
+    img = Image.open(BytesIO(data))
+    img = ImageOps.exif_transpose(img)
+    if img.mode not in ("RGB", "L"):
+        img = img.convert("RGB")
+    quality = 85
+    while True:
+        im = img.copy()
+        im.thumbnail((MAX_SIDE, MAX_SIDE))
+        buf = BytesIO()
+        im.save(buf, "JPEG", quality=quality, optimize=True)
+        b64 = base64.standard_b64encode(buf.getvalue()).decode()
+        if len(b64) <= MAX_B64_BYTES or quality <= 45:
+            return b64
+        quality -= 15
+        img = im
+
+
+def pdf_text(data: bytes, max_pages: int = 10) -> str:
+    from pypdf import PdfReader
+
+    reader = PdfReader(BytesIO(data))
+    parts = []
+    for i, page in enumerate(reader.pages[:max_pages], 1):
+        txt = (page.extract_text() or "").strip()
+        if txt:
+            parts.append(f"--- Page {i} ---\n{txt}")
+    return "\n\n".join(parts)
+
+
+def pdf_page_images(data: bytes, max_pages: int = 3) -> list[str]:
+    """Renders the first pages to JPEG base64. Returns [] if pypdfium2 is missing."""
+    try:
+        import pypdfium2 as pdfium
+    except ImportError:
+        return []
+    pdf = pdfium.PdfDocument(data)
+    out = []
+    try:
+        for i in range(min(len(pdf), max_pages)):
+            pil = pdf[i].render(scale=2).to_pil()
+            buf = BytesIO()
+            pil.convert("RGB").save(buf, "PNG")
+            out.append(image_to_jpeg_b64(buf.getvalue()))
+    finally:
+        pdf.close()
+    return out

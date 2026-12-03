@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{app}: Turn invoices & receipts into Excel in seconds</title>
+<meta name="description" content="Upload invoices, receipts or bank statements. AI extracts vendor, dates, tax, totals and line items into a clean Excel file. No templates, no manual typing.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+<header class="container nav">
+  <a class="logo" href="/"><span class="logo-mark">R</span><span data-app-name>ReXtra</span></a>
+  <nav class="nav-links">
+    <a href="#how">How it works</a>
+    <a href="#pricing">Pricing</a>
+    <a href="#faq">FAQ</a>
+    <a href="/login" class="btn btn-ghost btn-sm">Log in</a>
+    <a href="/login?signup=1" class="btn btn-primary btn-sm">Start free</a>
+  </nav>
+</header>
+
+<main>
+  <div class="container hero">
+    <span class="badge">For accountants, bookkeepers & small businesses</span>
+    <h1>Stop typing invoices.<br><span>Get clean Excel in seconds.</span></h1>
+    <p>Upload invoices, receipts or bank statements as PDF or photo. AI pulls out vendor, date, tax, totals and every line item, ready for your books.</p>
+    <div class="hero-cta">
+      <a href="/login?signup=1" class="btn btn-accent btn-lg">Try 10 documents free</a>
+      <a href="#how" class="btn btn-ghost btn-lg">See how it works</a>
+    </div>
+    <p class="small muted" style="margin-top:14px">No credit card · Works with any layout · Files are never stored</p>
+
+    <div class="demo">
+      <div class="demo-doc">
+        <strong>INVOICE #INV-2041</strong><br>
+        Al-Noor Traders<br>NTN 1234567-8<br>Date: 14/11/2026<br><br>
+        Printer paper A4 × 20 … 18,000<br>
+        Toner cartridge × 2 … 9,500<br>
+        ─────────────<br>
+        Subtotal 27,500<br>GST 18% 4,950<br><strong>Total Rs 32,450</strong>
+      </div>
+      <div class="demo-arrow">→</div>
+      <table>
+        <thead><tr><th>Vendor</th><th>Date</th><th class="num">Tax</th><th class="num">Total</th></tr></thead>
+        <tbody>
+          <tr><td>Al-Noor Traders</td><td>2026-11-14</td><td class="num">4,950.00</td><td class="num">32,450.00</td></tr>
+          <tr><td colspan="4" class="small muted">+ 2 line items · NTN · Invoice # · Currency PKR</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <section id="how">
+    <div class="container">
+      <div class="section-title"><h2>Three steps. Zero data entry.</h2><p class="muted">Faster than opening Excel.</p></div>
+      <div class="grid-3">
+        <div class="card"><div class="step-num">1</div><h3>Upload</h3><p class="muted">Drag in PDFs or phone photos. Upload many at once.</p></div>
+        <div class="card"><div class="step-num">2</div><h3>AI extracts</h3><p class="muted">Vendor, tax ID, dates, currency, subtotal, tax, total and every line item, checked for math errors.</p></div>
+        <div class="card"><div class="step-num">3</div><h3>Review & export</h3><p class="muted">Fix anything flagged, then download one Excel file with a summary sheet and a line-items sheet.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section style="background:#fff;border-top:1px solid var(--line);border-bottom:1px solid var(--line)">
+    <div class="container">
+      <div class="section-title"><h2>Built for real-world paperwork</h2></div>
+      <div class="grid-3">
+        <div class="card"><div class="icon">🧾</div><h3>Any layout</h3><p class="muted">No templates to set up. Works on invoices, receipts, credit notes and bank statements from any vendor.</p></div>
+        <div class="card"><div class="icon">✅</div><h3>Math checks</h3><p class="muted">Line items, subtotal, tax and total are cross-checked, so you only review what's flagged.</p></div>
+        <div class="card"><div class="icon">🌍</div><h3>Multi-currency</h3><p class="muted">PKR, USD, AED, GBP, EUR and more, including mixed English and Urdu documents.</p></div>
+        <div class="card"><div class="icon">📊</div><h3>Excel-ready</h3><p class="muted">Proper dates and number formats, filters and frozen headers. Paste straight into your ledger.</p></div>
+        <div class="card"><div class="icon">🔒</div><h3>Private by design</h3><p class="muted">Your files are processed and discarded. Only the extracted data is saved to your account.</p></div>
+        <div class="card"><div class="icon">⚡</div><h3>Bulk upload</h3><p class="muted">Drop a month of receipts at once and export everything in one file.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="pricing" class="pricing">
+    <div class="container">
+      <div class="section-title"><h2>Simple pricing</h2><p class="muted">One invoice typed by hand takes about 3 minutes. Do the math.</p></div>
+      <div class="grid-3">
+        <div class="card">
+          <h3>Free</h3><div class="price">$0</div><p class="muted">Try it on your own documents.</p>
+          <ul><li>10 documents / month</li><li>Excel export</li><li>Math checks</li></ul>
+          <a href="/login?signup=1" class="btn btn-ghost">Start free</a>
+        </div>
+        <div class="card featured">
+          <span class="tag">Most popular</span>
+          <h3>Starter</h3><div class="price">$9<small>/month</small></div><p class="muted">Freelancers & small businesses.</p>
+          <ul><li>200 documents / month</li><li>Bulk upload</li><li>Excel export</li><li>Email support</li></ul>
+          <a href="/login?signup=1&plan=starter" class="btn btn-accent" data-checkout="starter">Get Starter</a>
+        </div>
+        <div class="card">
+          <h3>Pro</h3><div class="price">$29<small>/month</small></div><p class="muted">Accountants & bookkeeping firms.</p>
+          <ul><li>1,000 documents / month</li><li>Bulk upload</li><li>Priority support</li><li>Early access to integrations</li></ul>
+          <a href="/login?signup=1&plan=pro" class="btn btn-primary" data-checkout="pro">Get Pro</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq" class="faq">
+    <div class="container" style="max-width:760px">
+      <div class="section-title"><h2>Questions</h2></div>
+      <details><summary>How accurate is it?</summary><p>Very accurate on clear documents. Every result is checked for math consistency, and anything uncertain is flagged for you to review before export.</p></details>
+      <details><summary>Do you store my files?</summary><p>No. Files are sent to the AI for processing and then discarded. Only the extracted fields (vendor, totals, line items…) are saved so you can export them later. You can delete them at any time.</p></details>
+      <details><summary>What file types work?</summary><p>PDF, JPG, PNG and WEBP up to 10 MB. iPhone HEIC photos need to be exported as JPG first.</p></details>
+      <details><summary>Does it work with Urdu or handwritten receipts?</summary><p>Printed Urdu and mixed-language documents work well. Clear handwriting usually works too; messy handwriting will be flagged for review.</p></details>
+      <details><summary>Can I cancel anytime?</summary><p>Yes. Plans are monthly with no contract.</p></details>
+    </div>
+  </section>
+
+  <section>
+    <div class="container">
+      <div class="cta-band">
+        <h2>Your next 10 invoices are on us.</h2>
+        <p>Sign up in 30 seconds with just your email.</p>
+        <a href="/login?signup=1" class="btn btn-accent btn-lg">Start free</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="container">
+    <span>© <span id="yr"></span> <span data-app-name>ReXtra</span></span>
+    <span><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a data-support-email href="#">Contact</a></span>
+  </div>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/static/js/common.js"></script>
+<script>
+  document.getElementById("yr").textContent = new Date().getFullYear();
+  applyBranding();
+</script>
+</body>
+</html>

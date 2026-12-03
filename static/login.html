@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log in · {app}</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+<div class="auth-wrap">
+  <div class="auth-card">
+    <a class="logo" href="/" style="justify-content:center;margin-bottom:24px"><span class="logo-mark">R</span><span data-app-name>ReXtra</span></a>
+    <div class="card">
+      <h2 id="title">Welcome back</h2>
+      <p class="muted small" id="subtitle">We'll email you a secure sign-in link. No password needed.</p>
+      <div id="msg"></div>
+      <form id="form">
+        <div class="field">
+          <label for="email">Work email</label>
+          <input id="email" type="email" required placeholder="you@company.com" autocomplete="email">
+        </div>
+        <button class="btn btn-primary" style="width:100%" id="submit">Send sign-in link</button>
+      </form>
+      <p class="small muted" style="margin-top:16px;text-align:center">
+        By continuing you agree to our <a href="/terms">Terms</a> and <a href="/privacy">Privacy Policy</a>.
+      </p>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/static/js/common.js"></script>
+<script>
+(async () => {
+  applyBranding();
+  const params = new URLSearchParams(location.search);
+  if (params.get("signup")) {
+    document.getElementById("title").textContent = "Create your free account";
+    document.getElementById("subtitle").textContent = "10 free documents every month. Just enter your email.";
+  }
+  const sb = await getSupabase();
+  const go = () => location.replace("/app" + (params.get("plan") ? `?plan=${encodeURIComponent(params.get("plan"))}` : ""));
+  if (await getSession()) return go();
+  sb.auth.onAuthStateChange((evt, session) => { if (session) go(); });
+
+  const msg = document.getElementById("msg");
+  document.getElementById("form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById("submit");
+    btn.disabled = true; btn.textContent = "Sending…";
+    const email = document.getElementById("email").value.trim();
+    const redirect = location.origin + "/login" + location.search;
+    const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: redirect } });
+    btn.disabled = false; btn.textContent = "Send sign-in link";
+    msg.innerHTML = error
+      ? `<div class="alert alert-err">${esc(error.message)}</div>`
+      : `<div class="alert alert-ok">Check your inbox at <b>${esc(email)}</b> and click the link to sign in.</div>`;
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard · {app}</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+<header class="app-header">
+  <div class="container nav">
+    <a class="logo" href="/app"><span class="logo-mark">R</span><span data-app-name>ReXtra</span></a>
+    <div class="nav-links">
+      <div class="usage" id="usage"><span id="usage-text">…</span><div class="meter"><div id="usage-bar" style="width:0"></div></div></div>
+      <a href="/#pricing" class="btn btn-accent btn-sm hidden" id="upgrade">Upgrade</a>
+      <button class="btn btn-ghost btn-sm" id="logout">Log out</button>
+    </div>
+  </div>
+</header>
+
+<main class="container" style="padding-top:28px;padding-bottom:60px">
+  <div id="banner"></div>
+
+  <div class="dropzone" id="dropzone">
+    <div class="icon" style="margin:0 auto 12px">⬆️</div>
+    <h3>Drop invoices, receipts or statements here</h3>
+    <p class="muted small">or click to choose files · PDF, JPG, PNG, WEBP · up to <span id="maxmb">10</span> MB each</p>
+    <input type="file" id="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,application/pdf,image/*" hidden>
+  </div>
+
+  <div class="toolbar">
+    <h2 style="margin:0;font-size:1.3rem">Your documents</h2>
+    <div style="display:flex;gap:8px">
+      <button class="btn btn-ghost btn-sm" id="export-selected" disabled>Export selected</button>
+      <button class="btn btn-primary btn-sm" id="export-all">⬇ Export all to Excel</button>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th style="width:36px"><input type="checkbox" id="check-all" style="width:auto"></th>
+          <th>File</th><th>Vendor</th><th>Invoice #</th><th>Date</th><th class="num">Total</th><th>Status</th>
+        </tr>
+      </thead>
+      <tbody id="rows"><tr><td colspan="7" class="empty"><span class="spinner"></span></td></tr></tbody>
+    </table>
+  </div>
+</main>
+
+<!-- Review drawer -->
+<div class="overlay hidden" id="overlay"></div>
+<aside class="drawer hidden" id="drawer" aria-label="Review document">
+  <div class="drawer-head">
+    <div><h3 style="margin:0" id="d-title">Document</h3><span class="small muted" id="d-sub"></span></div>
+    <button class="btn btn-ghost btn-sm" id="d-close">✕</button>
+  </div>
+  <div class="drawer-body">
+    <div id="d-warnings"></div>
+    <form id="d-form">
+      <div class="form-grid">
+        <div class="field"><label>Type</label>
+          <select name="document_type">
+            <option value="invoice">Invoice</option><option value="receipt">Receipt</option>
+            <option value="bank_statement">Bank statement</option><option value="credit_note">Credit note</option>
+            <option value="other">Other</option>
+          </select></div>
+        <div class="field"><label>Currency</label><input name="currency" maxlength="3"></div>
+        <div class="field"><label>Vendor</label><input name="vendor_name"></div>
+        <div class="field"><label>Vendor tax ID</label><input name="vendor_tax_id"></div>
+        <div class="field"><label>Customer</label><input name="customer_name"></div>
+        <div class="field"><label>Invoice #</label><input name="invoice_number"></div>
+        <div class="field"><label>Date</label><input name="invoice_date" type="date"></div>
+        <div class="field"><label>Due date</label><input name="due_date" type="date"></div>
+        <div class="field"><label>Subtotal</label><input name="subtotal" type="number" step="any"></div>
+        <div class="field"><label>Tax</label><input name="tax_amount" type="number" step="any"></div>
+        <div class="field"><label>Discount</label><input name="discount" type="number" step="any"></div>
+        <div class="field"><label>Total</label><input name="total_amount" type="number" step="any"></div>
+        <div class="field"><label>Payment method</label><input name="payment_method"></div>
+        <div class="field"><label>Vendor address</label><input name="vendor_address"></div>
+      </div>
+      <div class="field"><label>Notes</label><textarea name="notes" rows="2"></textarea></div>
+
+      <h3 style="margin-top:12px;font-size:1rem">Line items</h3>
+      <div class="table-wrap items">
+        <table>
+          <thead><tr><th>Description</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Amount</th><th></th></tr></thead>
+          <tbody id="d-items"></tbody>
+        </table>
+      </div>
+      <button type="button" class="btn btn-ghost btn-sm" id="d-add-item" style="margin-top:10px">+ Add line</button>
+    </form>
+  </div>
+  <div class="drawer-foot">
+    <button class="btn btn-danger btn-sm" id="d-delete">Delete</button>
+    <div style="display:flex;gap:8px">
+      <button class="btn btn-ghost btn-sm" id="d-export">⬇ Excel</button>
+      <button class="btn btn-accent btn-sm" id="d-save">Save & mark reviewed</button>
+    </div>
+  </div>
+</aside>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/static/js/common.js"></script>
+<script src="/static/js/app.js"></script>
+</body>
+</html>
