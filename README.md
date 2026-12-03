@@ -1,33 +1,23 @@
 # ReXtra
 
-AI invoice, receipt and bank-statement extractor → clean Excel.
+Drop invoices, receipts or bank statements and get a clean Excel file. No accounts, nothing stored on the server.
 
-**Stack:** FastAPI · Supabase (Auth + Postgres) · Groq vision model (or Anthropic Claude) · Render
+**Stack:** FastAPI on Vercel · Groq vision model (or Anthropic Claude)
 
 ## How it works
-1. User signs in with an email magic link (Supabase Auth).
-2. Uploads PDF/images → `POST /api/extract` → the vision model reads the file (PDFs: text layer + rendered pages) and answers through a forced tool call, so the output always matches a fixed JSON schema.
-3. `normalize()` cleans types and runs math checks (line items vs subtotal, subtotal + tax − discount vs total, qty × price).
-4. Only the extracted data is saved; the file is discarded.
-5. User reviews and edits in the dashboard, then exports to Excel (Summary sheet + Line Items sheet).
+1. The browser uploads a file to `POST /api/extract` (photos are shrunk in the browser first).
+2. The vision model reads it (PDFs: text layer + rendered pages) and answers through a forced tool call, so the output always matches a fixed JSON schema.
+3. `normalize()` cleans types and runs math checks (line items vs subtotal, subtotal + tax - discount vs total, qty x price).
+4. The result goes back to the browser and is saved in localStorage. The file is discarded.
+5. Edits are re-checked with `POST /api/check`; `POST /api/export` builds the Excel file (Summary + Line Items sheets).
 
-Plan limits (free 10 / starter 200 / pro 1000 docs per month) are enforced server-side.
+Each IP address can process `DAILY_LIMIT_PER_IP` documents a day (in-memory per server instance).
 
-## Setup
-1. **Supabase:** run `supabase/migrations/001_init.sql`. Under Auth → URL Configuration, set the Site URL and add `https://YOUR-DOMAIN/login` to the redirect URLs.
-2. **Env vars:** copy `.env.example`.
-3. **Local:** `pip install -r requirements.txt && uvicorn app.main:app --reload`
-4. **Deploy:** connect the repo on Render (uses `render.yaml`) and set the secret env vars.
+## Environment variables
+See `.env.example`.
 
-## Upgrading a user to a paid plan (until payment webhooks are added)
-```sql
-update public.profiles set plan = 'starter' where email = 'customer@example.com';
-```
-
-## Before public launch
-- Set up custom SMTP in Supabase Auth (e.g. Resend). The built-in email sender is rate-limited.
-- Add your payment checkout links (`CHECKOUT_URL_STARTER`, `CHECKOUT_URL_PRO`).
-- Point a custom domain at Render.
+## Local
+`pip install -r requirements.txt && uvicorn app.main:app --reload`
 
 ## Tests
 `python tests/test_core.py`

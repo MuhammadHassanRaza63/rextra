@@ -2,41 +2,38 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Privacy Policy · ReXtra</title>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<title>Privacy · ReXtra</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,300..800&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/css/style.css">
 </head>
 <body>
-<header class="container nav"><a class="logo" href="/"><span class="logo-mark">R</span><span data-app-name>ReXtra</span></a></header>
-<main class="container legal">
-  <h1>Privacy Policy</h1>
-  <p class="muted">Last updated: December 2026</p>
-  <p>This policy explains what <span data-app-name>ReXtra</span> ("we") collects when you use the service and how it is used.</p>
+<header class="wrap nav">
+  <a class="logo" href="/"><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#1E6B52"/><path d="M9 7h14v18l-2.3-1.6L18.3 25 16 23.4 13.7 25l-2.4-1.6L9 25z" fill="#fff"/><path d="M12 12h8M12 16h8M12 20h5" stroke="#1E6B52" stroke-width="1.6"/></svg>ReXtra</a>
+</header>
+<main class="wrap legal">
+  <h1>Privacy</h1>
+  <p>Last updated December 2026</p>
 
-  <h2>What we collect</h2>
-  <ul>
-    <li><b>Account data:</b> your email address, used to sign you in.</li>
-    <li><b>Extracted data:</b> the fields we extract from documents you upload (vendor, dates, amounts, line items, file name). This is stored so you can review and export it.</li>
-    <li><b>Usage data:</b> how many documents you process each month, for plan limits and billing.</li>
-  </ul>
+  <h2>The short version</h2>
+  <p>ReXtra has no accounts and keeps nothing on its servers. Your files are read and discarded. Your results live only in your own browser.</p>
 
-  <h2>Your uploaded files</h2>
-  <p>Uploaded files are sent to our AI processing provider to extract data and are <b>not stored</b> by us after processing. Only the extracted fields are kept.</p>
+  <h2>Your files</h2>
+  <p>When you upload a document, it is sent to our AI provider to read the text and numbers. The file is not saved by ReXtra after that.</p>
+
+  <h2>Your results</h2>
+  <p>The extracted data (vendor, dates, amounts, line items, file name) is sent back to your browser and stored there, so it's still available when you return. Clearing your browser data, or using "Clear all", removes it. We can't see or recover it.</p>
+
+  <h2>What we do log</h2>
+  <p>To keep the free service fair, we count how many documents each IP address processes per day. This count is kept in memory and is not linked to who you are.</p>
 
   <h2>Service providers</h2>
-  <p>We use trusted providers to run the service: cloud hosting, a database and authentication provider, an AI model provider for document processing, and a payment processor for paid plans. They process data only to provide their service to us.</p>
-
-  <h2>Your choices</h2>
-  <p>You can delete any document's data from your dashboard at any time. To delete your account and all associated data, email <a data-support-email href="#">us</a>.</p>
-
-  <h2>Security</h2>
-  <p>Data is encrypted in transit (HTTPS). Access to your data is restricted to your account.</p>
+  <p>We use a hosting provider to run the website and an AI provider to read documents. They process data only to provide those services.</p>
 
   <h2>Contact</h2>
-  <p>Questions? Email <a data-support-email href="#">support</a>.</p>
+  <p>Questions about privacy: <a href="#" data-support-email>email us</a>.</p>
 </main>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="/static/js/common.js"></script>
-<script>applyBranding();</script>
+<script>
+fetch("/api/config").then(r => r.json()).then(c => document.querySelectorAll("[data-support-email]").forEach(a => a.href = "mailto:" + c.support_email)).catch(() => {});
+</script>
 </body>
 </html>

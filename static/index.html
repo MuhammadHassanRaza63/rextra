@@ -3,138 +3,255 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ReXtra: Turn invoices & receipts into Excel in seconds</title>
-<meta name="description" content="Upload invoices, receipts or bank statements. AI extracts vendor, dates, tax, totals and line items into a clean Excel file. No templates, no manual typing.">
+<title>ReXtra: turn invoices and receipts into Excel</title>
+<meta name="description" content="Drop invoices, receipts or bank statements. ReXtra reads vendor, dates, tax, totals and every line item, checks the math, and gives you a clean Excel file. Free, no sign-up.">
+<meta name="theme-color" content="#1E6B52">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231E6B52'/%3E%3Cpath d='M9 7h14v18l-2.3-1.6L18.3 25 16 23.4 13.7 25l-2.4-1.6L9 25z' fill='%23fff'/%3E%3Cpath d='M12 12h8M12 16h8M12 20h5' stroke='%231E6B52' stroke-width='1.6'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,300..800&family=Public+Sans:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/css/style.css">
 </head>
 <body>
-<header class="container nav">
-  <a class="logo" href="/"><span class="logo-mark">R</span><span data-app-name>ReXtra</span></a>
+
+<header class="wrap nav">
+  <a class="logo" href="/" aria-label="ReXtra home">
+    <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#1E6B52"/><path d="M9 7h14v18l-2.3-1.6L18.3 25 16 23.4 13.7 25l-2.4-1.6L9 25z" fill="#fff"/><path d="M12 12h8M12 16h8M12 20h5" stroke="#1E6B52" stroke-width="1.6"/></svg>
+    ReXtra
+  </a>
   <nav class="nav-links">
     <a href="#how">How it works</a>
-    <a href="#pricing">Pricing</a>
-    <a href="#faq">FAQ</a>
-    <a href="/login" class="btn btn-ghost btn-sm">Log in</a>
-    <a href="/login?signup=1" class="btn btn-primary btn-sm">Start free</a>
+    <a href="#checks">Math checks</a>
+    <a href="#faq">Questions</a>
+    <a href="#workspace" class="btn btn-line btn-sm">Your documents <span id="nav-count"></span></a>
   </nav>
 </header>
 
 <main>
-  <div class="container hero">
-    <span class="badge">For accountants, bookkeepers & small businesses</span>
-    <h1>Stop typing invoices.<br><span>Get clean Excel in seconds.</span></h1>
-    <p>Upload invoices, receipts or bank statements as PDF or photo. AI pulls out vendor, date, tax, totals and every line item, ready for your books.</p>
-    <div class="hero-cta">
-      <a href="/login?signup=1" class="btn btn-accent btn-lg">Try 10 documents free</a>
-      <a href="#how" class="btn btn-ghost btn-lg">See how it works</a>
-    </div>
-    <p class="small muted" style="margin-top:14px">No credit card · Works with any layout · Files are never stored</p>
+  <section class="hero">
+    <div class="wrap hero-grid">
+      <div>
+        <h1>Receipts in.<span class="line2">Spreadsheet out.</span></h1>
+        <p class="hero-sub">Drop invoices, receipts or bank statements. ReXtra reads every line, checks the math and hands you a clean Excel file. No typing, no account.</p>
 
-    <div class="demo">
-      <div class="demo-doc">
-        <strong>INVOICE #INV-2041</strong><br>
-        Al-Noor Traders<br>NTN 1234567-8<br>Date: 14/11/2026<br><br>
-        Printer paper A4 × 20 … 18,000<br>
-        Toner cartridge × 2 … 9,500<br>
-        ─────────────<br>
-        Subtotal 27,500<br>GST 18% 4,950<br><strong>Total Rs 32,450</strong>
+        <label class="drop" id="drop" for="file">
+          <span class="drop-icon" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+          </span>
+          <span>
+            <strong>Drop files here, or choose them</strong>
+            <span class="drop-hint">PDF, JPG, PNG or WEBP. Several at once is fine.</span>
+          </span>
+          <input type="file" id="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,application/pdf,image/*" hidden>
+        </label>
+
+        <ul class="hero-facts">
+          <li><svg class="tick" viewBox="0 0 16 16" fill="none" stroke="#1E6B52" stroke-width="2.2"><path d="M3 8.5l3 3 7-7"/></svg>Free, no sign-up</li>
+          <li><svg class="tick" viewBox="0 0 16 16" fill="none" stroke="#1E6B52" stroke-width="2.2"><path d="M3 8.5l3 3 7-7"/></svg>Files are never stored</li>
+          <li><svg class="tick" viewBox="0 0 16 16" fill="none" stroke="#1E6B52" stroke-width="2.2"><path d="M3 8.5l3 3 7-7"/></svg>English, Urdu, any layout</li>
+        </ul>
       </div>
-      <div class="demo-arrow">→</div>
-      <table>
-        <thead><tr><th>Vendor</th><th>Date</th><th class="num">Tax</th><th class="num">Total</th></tr></thead>
-        <tbody>
-          <tr><td>Al-Noor Traders</td><td>2026-11-14</td><td class="num">4,950.00</td><td class="num">32,450.00</td></tr>
-          <tr><td colspan="4" class="small muted">+ 2 line items · NTN · Invoice # · Currency PKR</td></tr>
-        </tbody>
-      </table>
-    </div>
-  </div>
 
-  <section id="how">
-    <div class="container">
-      <div class="section-title"><h2>Three steps. Zero data entry.</h2><p class="muted">Faster than opening Excel.</p></div>
-      <div class="grid-3">
-        <div class="card"><div class="step-num">1</div><h3>Upload</h3><p class="muted">Drag in PDFs or phone photos. Upload many at once.</p></div>
-        <div class="card"><div class="step-num">2</div><h3>AI extracts</h3><p class="muted">Vendor, tax ID, dates, currency, subtotal, tax, total and every line item, checked for math errors.</p></div>
-        <div class="card"><div class="step-num">3</div><h3>Review & export</h3><p class="muted">Fix anything flagged, then download one Excel file with a summary sheet and a line-items sheet.</p></div>
-      </div>
-    </div>
-  </section>
-
-  <section style="background:#fff;border-top:1px solid var(--line);border-bottom:1px solid var(--line)">
-    <div class="container">
-      <div class="section-title"><h2>Built for real-world paperwork</h2></div>
-      <div class="grid-3">
-        <div class="card"><div class="icon">🧾</div><h3>Any layout</h3><p class="muted">No templates to set up. Works on invoices, receipts, credit notes and bank statements from any vendor.</p></div>
-        <div class="card"><div class="icon">✅</div><h3>Math checks</h3><p class="muted">Line items, subtotal, tax and total are cross-checked, so you only review what's flagged.</p></div>
-        <div class="card"><div class="icon">🌍</div><h3>Multi-currency</h3><p class="muted">PKR, USD, AED, GBP, EUR and more, including mixed English and Urdu documents.</p></div>
-        <div class="card"><div class="icon">📊</div><h3>Excel-ready</h3><p class="muted">Proper dates and number formats, filters and frozen headers. Paste straight into your ledger.</p></div>
-        <div class="card"><div class="icon">🔒</div><h3>Private by design</h3><p class="muted">Your files are processed and discarded. Only the extracted data is saved to your account.</p></div>
-        <div class="card"><div class="icon">⚡</div><h3>Bulk upload</h3><p class="muted">Drop a month of receipts at once and export everything in one file.</p></div>
-      </div>
-    </div>
-  </section>
-
-  <section id="pricing" class="pricing">
-    <div class="container">
-      <div class="section-title"><h2>Simple pricing</h2><p class="muted">One invoice typed by hand takes about 3 minutes. Do the math.</p></div>
-      <div class="grid-3">
-        <div class="card">
-          <h3>Free</h3><div class="price">$0</div><p class="muted">Try it on your own documents.</p>
-          <ul><li>10 documents / month</li><li>Excel export</li><li>Math checks</li></ul>
-          <a href="/login?signup=1" class="btn btn-ghost">Start free</a>
+      <div class="stage" aria-hidden="true">
+        <div class="receipt">
+          <div class="r-head">AL-NOOR TRADERS</div>
+          <div class="r-sub">Saddar, Karachi<br>NTN 4417026-3</div>
+          <div class="r-row" data-i style="--i:0"><span>INV #</span><span>2041</span></div>
+          <div class="r-row" data-i style="--i:1"><span>DATE</span><span>14/11/2026</span></div>
+          <div class="r-sep"></div>
+          <div class="r-row"><span>A4 paper x20</span><span>18,000</span></div>
+          <div class="r-row"><span>Toner x2</span><span>9,500</span></div>
+          <div class="r-sep"></div>
+          <div class="r-row" data-i style="--i:2"><span>SUBTOTAL</span><span>27,500</span></div>
+          <div class="r-row" data-i style="--i:3"><span>GST 18%</span><span>4,950</span></div>
+          <div class="r-row r-total" data-i style="--i:4"><span>TOTAL Rs</span><span>32,450</span></div>
+          <div class="r-sep"></div>
+          <div class="r-sub" style="margin:0">Thank you!</div>
         </div>
-        <div class="card featured">
-          <span class="tag">Most popular</span>
-          <h3>Starter</h3><div class="price">$9<small>/month</small></div><p class="muted">Freelancers & small businesses.</p>
-          <ul><li>200 documents / month</li><li>Bulk upload</li><li>Excel export</li><li>Email support</li></ul>
-          <a href="/login?signup=1&plan=starter" class="btn btn-accent" data-checkout="starter">Get Starter</a>
-        </div>
-        <div class="card">
-          <h3>Pro</h3><div class="price">$29<small>/month</small></div><p class="muted">Accountants & bookkeeping firms.</p>
-          <ul><li>1,000 documents / month</li><li>Bulk upload</li><li>Priority support</li><li>Early access to integrations</li></ul>
-          <a href="/login?signup=1&plan=pro" class="btn btn-primary" data-checkout="pro">Get Pro</a>
+
+        <div class="sheet">
+          <div class="sheet-bar"><i></i>ReXtra-export.xlsx</div>
+          <table>
+            <thead><tr><th class="rownum"></th><th>Field</th><th>Value</th></tr></thead>
+            <tbody>
+              <tr><td class="rownum">1</td><td class="k">Vendor</td><td class="v"><span style="--i:0">Al-Noor Traders</span></td></tr>
+              <tr><td class="rownum">2</td><td class="k">Tax ID</td><td class="v"><span style="--i:0">4417026-3</span></td></tr>
+              <tr><td class="rownum">3</td><td class="k">Invoice #</td><td class="v"><span style="--i:0">2041</span></td></tr>
+              <tr><td class="rownum">4</td><td class="k">Date</td><td class="v"><span style="--i:1">2026-11-14</span></td></tr>
+              <tr><td class="rownum">5</td><td class="k">Currency</td><td class="v"><span style="--i:1">PKR</span></td></tr>
+              <tr><td class="rownum">6</td><td class="k">Subtotal</td><td class="v"><span style="--i:2">27,500.00</span></td></tr>
+              <tr><td class="rownum">7</td><td class="k">Tax</td><td class="v"><span style="--i:3">4,950.00</span></td></tr>
+              <tr><td class="rownum">8</td><td class="k">Total</td><td class="v hl"><span style="--i:4">32,450.00</span></td></tr>
+              <tr><td class="rownum">9</td><td class="k">Line items</td><td class="v"><span style="--i:5">2 rows, on sheet 2</span></td></tr>
+            </tbody>
+          </table>
         </div>
       </div>
     </div>
   </section>
 
-  <section id="faq" class="faq">
-    <div class="container" style="max-width:760px">
-      <div class="section-title"><h2>Questions</h2></div>
-      <details><summary>How accurate is it?</summary><p>Very accurate on clear documents. Every result is checked for math consistency, and anything uncertain is flagged for you to review before export.</p></details>
-      <details><summary>Do you store my files?</summary><p>No. Files are sent to the AI for processing and then discarded. Only the extracted fields (vendor, totals, line items…) are saved so you can export them later. You can delete them at any time.</p></details>
-      <details><summary>What file types work?</summary><p>PDF, JPG, PNG and WEBP. PDFs can be up to 4 MB, and large phone photos are shrunk automatically before upload. iPhone HEIC photos need to be exported as JPG first.</p></details>
-      <details><summary>Does it work with Urdu or handwritten receipts?</summary><p>Printed Urdu and mixed-language documents work well. Clear handwriting usually works too; messy handwriting will be flagged for review.</p></details>
-      <details><summary>Can I cancel anytime?</summary><p>Yes. Plans are monthly with no contract.</p></details>
+  <section class="workspace wrap" id="workspace">
+    <div class="ws-head">
+      <div>
+        <h2>Your documents</h2>
+        <p>Saved in this browser only. Click a row to review or edit it.</p>
+      </div>
+      <div class="ws-actions">
+        <button class="btn btn-quiet btn-sm" id="clear-all" disabled>Clear all</button>
+        <label class="btn btn-line btn-sm" for="file">Add files</label>
+        <button class="btn btn-green btn-sm" id="export" disabled>Download Excel</button>
+      </div>
+    </div>
+    <div id="notice"></div>
+    <div class="ledger">
+      <div class="ledger-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:44px"><input type="checkbox" id="check-all" aria-label="Select all"></th>
+              <th>Vendor</th><th>Invoice #</th><th>Date</th><th class="amt">Total</th><th>Status</th><th>File</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <div class="ledger-foot" id="ledger-foot">
+        <span id="foot-left"></span>
+        <span id="foot-right"></span>
+      </div>
     </div>
   </section>
 
-  <section>
-    <div class="container">
-      <div class="cta-band">
-        <h2>Your next 10 invoices are on us.</h2>
-        <p>Sign up in 30 seconds with just your email.</p>
-        <a href="/login?signup=1" class="btn btn-accent btn-lg">Start free</a>
+  <section class="section" id="how">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>From paper to ledger in under a minute</h2>
+        <p>No templates to set up and nothing to install. It works on documents from any vendor, in any layout.</p>
       </div>
+      <div class="steps">
+        <div class="step"><h3>Drop your files</h3><p>PDFs, scans or phone photos. Add a whole month of receipts at once.</p></div>
+        <div class="step"><h3>Review what's highlighted</h3><p>Totals are cross-checked. Anything that doesn't add up is marked in yellow for you to fix.</p></div>
+        <div class="step"><h3>Download Excel</h3><p>One file with a summary sheet and a line-items sheet, with real dates and number formats.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Everything your books need, pulled out for you</h2>
+      </div>
+      <div class="fields">
+        <div><b>Vendor</b><span>Name and address</span></div>
+        <div><b>Tax ID</b><span>NTN, VAT, GST or EIN</span></div>
+        <div><b>Invoice number</b><span>As printed</span></div>
+        <div><b>Dates</b><span>Issue and due date</span></div>
+        <div><b>Currency</b><span>PKR, USD, AED, GBP and more</span></div>
+        <div><b>Amounts</b><span>Subtotal, tax, discount, total</span></div>
+        <div><b>Line items</b><span>Description, quantity, price</span></div>
+        <div><b>Payment</b><span>Cash, card, bank transfer</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="checks">
+    <div class="wrap check-demo">
+      <div>
+        <div class="section-head" style="margin-bottom:0">
+          <h2>It checks the math, so you only check the yellow</h2>
+          <p>Every document is added up again after it's read. When the numbers disagree, ReXtra highlights the field and tells you why.</p>
+        </div>
+        <ul class="check-list">
+          <li>Line items add up to the subtotal</li>
+          <li>Subtotal plus tax minus discount equals the total</li>
+          <li>Quantity times unit price matches each line</li>
+          <li>Missing dates or totals are flagged</li>
+        </ul>
+      </div>
+      <div class="check-card" aria-label="Example of a flagged total">
+        <div class="row"><span>Subtotal</span><span>27,500.00</span></div>
+        <div class="row"><span>Tax</span><span>4,950.00</span></div>
+        <div class="row bad"><span>Total</span><span>34,250.00</span></div>
+        <p class="note">Subtotal + tax − discount = 32,450.00 but total is 34,250.00.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="faq">
+    <div class="wrap">
+      <div class="section-head"><h2>Questions</h2></div>
+      <div class="faq">
+        <details><summary>Do I need an account?</summary><p>No. Open the page, drop your files and download the Excel. Your results are saved in this browser so they're still here when you come back. Clearing your browser data removes them.</p></details>
+        <details><summary>Do you keep my files?</summary><p>No. Each file is sent to the AI for reading and then discarded. Nothing is saved on our servers, not even the extracted numbers.</p></details>
+        <details><summary>How accurate is it?</summary><p>Very accurate on clear, printed documents. Because every result is checked for math errors, the mistakes it does make are usually highlighted for you before you export.</p></details>
+        <details><summary>Which files work?</summary><p>PDF, JPG, PNG and WEBP. PDFs can be up to <span data-max-mb>4</span> MB, and large phone photos are shrunk automatically before upload. iPhone HEIC photos need to be exported as JPG first.</p></details>
+        <details><summary>Does it read Urdu or handwriting?</summary><p>Printed Urdu and mixed English-Urdu documents work well. Neat handwriting usually works; anything unclear gets flagged for review.</p></details>
+        <details><summary>Is there a limit?</summary><p>To keep it free for everyone, each visitor can process up to <span data-daily>25</span> documents a day.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <section class="closing">
+    <div class="wrap">
+      <h2>Your next stack of receipts takes one drag.</h2>
+      <a href="#top" class="btn btn-green" id="closing-cta">Upload documents</a>
     </div>
   </section>
 </main>
 
 <footer>
-  <div class="container">
-    <span>© <span id="yr"></span> <span data-app-name>ReXtra</span></span>
-    <span><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a data-support-email href="#">Contact</a></span>
+  <div class="wrap">
+    <span>© <span id="yr"></span> ReXtra</span>
+    <nav><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="#" data-support-email>Contact</a></nav>
   </div>
 </footer>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="/static/js/common.js"></script>
-<script>
-  document.getElementById("yr").textContent = new Date().getFullYear();
-  applyBranding();
-</script>
+<!-- Review drawer -->
+<div class="scrim hidden" id="scrim"></div>
+<aside class="drawer hidden" id="drawer" role="dialog" aria-modal="true" aria-labelledby="d-title">
+  <div class="drawer-head">
+    <div><h3 id="d-title">Document</h3><p id="d-sub"></p></div>
+    <button class="x" id="d-close" aria-label="Close">✕</button>
+  </div>
+  <div class="drawer-body">
+    <div id="d-warnings"></div>
+    <form class="form" id="d-form" autocomplete="off">
+      <div><label for="f-vendor_name">Vendor</label><input id="f-vendor_name" name="vendor_name"></div>
+      <div><label for="f-document_type">Type</label>
+        <select id="f-document_type" name="document_type">
+          <option value="invoice">Invoice</option><option value="receipt">Receipt</option>
+          <option value="bank_statement">Bank statement</option><option value="credit_note">Credit note</option><option value="other">Other</option>
+        </select></div>
+      <div><label for="f-vendor_tax_id">Vendor tax ID</label><input id="f-vendor_tax_id" name="vendor_tax_id"></div>
+      <div><label for="f-invoice_number">Invoice #</label><input id="f-invoice_number" name="invoice_number"></div>
+      <div><label for="f-invoice_date">Date</label><input id="f-invoice_date" name="invoice_date" type="date"></div>
+      <div><label for="f-due_date">Due date</label><input id="f-due_date" name="due_date" type="date"></div>
+      <div><label for="f-customer_name">Customer</label><input id="f-customer_name" name="customer_name"></div>
+      <div><label for="f-currency">Currency</label><input id="f-currency" name="currency" maxlength="3"></div>
+      <div><label for="f-subtotal">Subtotal</label><input id="f-subtotal" name="subtotal" type="number" step="any"></div>
+      <div><label for="f-tax_amount">Tax</label><input id="f-tax_amount" name="tax_amount" type="number" step="any"></div>
+      <div><label for="f-discount">Discount</label><input id="f-discount" name="discount" type="number" step="any"></div>
+      <div><label for="f-total_amount">Total</label><input id="f-total_amount" name="total_amount" type="number" step="any"></div>
+      <div><label for="f-payment_method">Payment method</label><input id="f-payment_method" name="payment_method"></div>
+      <div><label for="f-vendor_address">Vendor address</label><input id="f-vendor_address" name="vendor_address"></div>
+      <div class="full"><label for="f-notes">Notes</label><textarea id="f-notes" name="notes" rows="2"></textarea></div>
+    </form>
+    <div class="items-label">Line items</div>
+    <table class="items">
+      <thead><tr><th>Description</th><th class="n">Qty</th><th class="p">Unit price</th><th class="p">Amount</th><th style="width:40px"></th></tr></thead>
+      <tbody id="d-items"></tbody>
+    </table>
+    <button type="button" class="btn btn-quiet btn-sm" id="d-add" style="margin-top:10px">+ Add a line</button>
+  </div>
+  <div class="drawer-foot">
+    <button class="btn btn-danger btn-sm" id="d-delete">Delete</button>
+    <div style="display:flex;gap:8px">
+      <button class="btn btn-line btn-sm" id="d-export">Download this one</button>
+      <button class="btn btn-green btn-sm" id="d-save">Save changes</button>
+    </div>
+  </div>
+</aside>
+
+<script src="/static/js/app.js"></script>
 </body>
 </html>

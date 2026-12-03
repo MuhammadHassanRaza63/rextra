@@ -1,229 +1,303 @@
-// Dashboard logic: upload queue, document table, review drawer, Excel export.
+// ReXtra front end: upload queue, results kept in this browser, review drawer, Excel export.
 const $ = (id) => document.getElementById(id);
-const state = { docs: [], pending: [], selected: new Set(), current: null, cfg: null };
-const STATUS_LABEL = { ready: "Ready", needs_review: "Needs review", reviewed: "Reviewed", processing: "Processing", error: "Failed" };
+const STORE_KEY = "rextra.docs.v1";
+const STATUS = { ready: "Ready", needs_review: "Check yellow", reviewed: "Reviewed", working: "Reading…", error: "Failed" };
+const state = { docs: [], pending: [], selected: new Set(), current: null, cfg: { max_file_mb: 4, daily_limit: 25 } };
 
-(async function init() {
-  applyBranding();
-  if (!(await getSession())) return location.replace("/login");
-  state.cfg = await getConfig();
-  $("maxmb").textContent = state.cfg.max_file_mb;
+// ---------------------------------------------------------------- helpers
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const money = (n) => n === null || n === undefined || n === "" ? "" :
+  Number(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-  const plan = new URLSearchParams(location.search).get("plan");
-  if (plan && state.cfg.checkout?.[plan]) {
-    $("banner").innerHTML = `<div class="alert alert-ok">Ready to upgrade? <a href="${esc(state.cfg.checkout[plan])}" target="_blank" rel="noopener"><b>Complete your ${esc(plan)} plan checkout →</b></a></div>`;
-  }
-
-  $("logout").onclick = async () => { await (await getSupabase()).auth.signOut(); location.replace("/"); };
-  setupDropzone();
-  setupTable();
-  setupDrawer();
-  await Promise.all([loadUsage(), loadDocs()]);
-})();
-
-// ---------------------------------------------------------------- usage
-async function loadUsage() {
-  try {
-    const u = await (await api("/api/me")).json();
-    state.usage = u;
-    $("usage-text").textContent = `${u.used} / ${u.limit} docs · ${u.plan}`;
-    $("usage-bar").style.width = Math.min(100, (u.used / u.limit) * 100) + "%";
-    $("upgrade").classList.toggle("hidden", u.plan === "pro");
-  } catch (e) { console.error(e); }
+function toast(msg) {
+  document.querySelector(".toast")?.remove();
+  const el = Object.assign(document.createElement("div"), { className: "toast", textContent: msg });
+  el.setAttribute("role", "status");
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 3200);
 }
 
+function save() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(state.docs)); }
+  catch (_) { notice("Your browser blocked saving, so results will be lost if you close this tab. Download the Excel before leaving.", "warn"); }
+}
+function load() {
+  try { state.docs = JSON.parse(localStorage.getItem(STORE_KEY) || "[]"); } catch (_) { state.docs = []; }
+}
+
+function notice(html, kind = "warn") { $("notice").innerHTML = html ? `<div class="notice ${kind}">${html}</div>` : ""; }
+
+async function post(path, body, asBlob = false) {
+  const isForm = body instanceof FormData;
+  const res = await fetch(path, {
+    method: "POST", body: isForm ? body : JSON.stringify(body),
+    headers: isForm ? {} : { "Content-Type": "application/json" },
+  });
+  if (!res.ok) {
+    let msg = `Something went wrong (${res.status}). Try again.`;
+    try { msg = (await res.json()).detail || msg; } catch (_) {
+      if (res.status === 413) msg = `This file is too large. The limit is ${state.cfg.max_file_mb} MB.`;
+    }
+    const err = new Error(typeof msg === "string" ? msg : "Request failed."); err.status = res.status; throw err;
+  }
+  return asBlob ? res.blob() : res.json();
+}
+
+// ---------------------------------------------------------------- init
+(async function init() {
+  load();
+  $("yr").textContent = new Date().getFullYear();
+  try {
+    state.cfg = await (await fetch("/api/config")).json();
+    document.querySelectorAll("[data-max-mb]").forEach(el => el.textContent = state.cfg.max_file_mb);
+    document.querySelectorAll("[data-daily]").forEach(el => el.textContent = state.cfg.daily_limit);
+    document.querySelectorAll("[data-support-email]").forEach(el => { el.href = `mailto:${state.cfg.support_email}`; });
+  } catch (_) {}
+
+  setupUpload();
+  setupLedger();
+  setupDrawer();
+  render();
+})();
+
 // ---------------------------------------------------------------- upload
-function setupDropzone() {
-  const dz = $("dropzone"), input = $("file");
-  dz.onclick = () => input.click();
-  input.onchange = () => { enqueue([...input.files]); input.value = ""; };
-  ["dragenter", "dragover"].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add("drag"); }));
-  ["dragleave", "drop"].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove("drag"); }));
-  dz.addEventListener("drop", e => enqueue([...e.dataTransfer.files]));
+function setupUpload() {
+  const input = $("file"), drop = $("drop");
+  input.addEventListener("change", () => { enqueue([...input.files]); input.value = ""; });
+
+  // Allow dropping files anywhere on the page, highlight the hero drop area.
+  let depth = 0;
+  window.addEventListener("dragenter", e => { if ([...e.dataTransfer.types].includes("Files")) { depth++; drop.classList.add("drag"); } });
+  window.addEventListener("dragleave", () => { if (--depth <= 0) { depth = 0; drop.classList.remove("drag"); } });
+  window.addEventListener("dragover", e => e.preventDefault());
+  window.addEventListener("drop", e => {
+    e.preventDefault(); depth = 0; drop.classList.remove("drag");
+    if (e.dataTransfer.files.length) enqueue([...e.dataTransfer.files]);
+  });
+  $("closing-cta").addEventListener("click", e => { e.preventDefault(); input.click(); });
 }
 
 let running = 0;
 const CONCURRENCY = 2;
 
 function enqueue(files) {
+  if (!files.length) return;
+  notice("");
   for (const f of files) {
-    const item = { tmpId: crypto.randomUUID(), filename: f.name, status: "processing", file: f };
-    if (!f.type.startsWith("image/") && f.size > state.cfg.max_file_mb * 1024 * 1024) { item.status = "error"; item.error = `File is larger than ${state.cfg.max_file_mb} MB`; }
+    const item = { tmp: crypto.randomUUID(), filename: f.name, status: "working", file: f };
+    if (!f.type.startsWith("image/") && f.size > state.cfg.max_file_mb * 1024 * 1024) {
+      item.status = "error"; item.error = `Larger than ${state.cfg.max_file_mb} MB`;
+    }
     state.pending.unshift(item);
   }
   render();
+  $("workspace").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   pump();
 }
 
 function pump() {
   while (running < CONCURRENCY) {
-    const next = state.pending.find(p => p.status === "processing" && !p.started);
+    const next = state.pending.find(p => p.status === "working" && !p.started);
     if (!next) return;
     next.started = true; running++;
     upload(next).finally(() => { running--; pump(); });
   }
 }
 
-// Phone photos are often 5-12 MB. Shrink them in the browser before upload:
-// faster uploads and they stay under the server's request size limit.
+// Phone photos are often 5-12 MB: shrink them in the browser first.
 async function shrinkImage(file) {
   if (!file.type.startsWith("image/") || file.type === "image/gif" || file.size < 1.5 * 1024 * 1024) return file;
   try {
     const bmp = await createImageBitmap(file);
     const scale = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bmp.width * scale); canvas.height = Math.round(bmp.height * scale);
-    canvas.getContext("2d").drawImage(bmp, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise(r => canvas.toBlob(r, "image/jpeg", 0.85));
+    const c = Object.assign(document.createElement("canvas"), { width: Math.round(bmp.width * scale), height: Math.round(bmp.height * scale) });
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.85));
     if (!blob || blob.size >= file.size) return file;
     return new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" });
   } catch (_) { return file; }
 }
 
 async function upload(item) {
-  const fd = new FormData();
-  const file = await shrinkImage(item.file);
-  if (file.size > state.cfg.max_file_mb * 1024 * 1024) {
-    item.status = "error"; item.error = `File is larger than ${state.cfg.max_file_mb} MB`; render(); return;
-  }
-  fd.append("file", file, file.name);
   try {
-    const doc = await (await api("/api/extract", { method: "POST", body: fd })).json();
+    const file = await shrinkImage(item.file);
+    if (file.size > state.cfg.max_file_mb * 1024 * 1024) throw new Error(`Larger than ${state.cfg.max_file_mb} MB`);
+    const fd = new FormData(); fd.append("file", file, file.name);
+    const doc = await post("/api/extract", fd);
+    doc.filename = item.filename;
     state.pending = state.pending.filter(p => p !== item);
-    state.docs.unshift(doc);
-    loadUsage();
+    state.docs.unshift(doc); save();
   } catch (e) {
     item.status = "error"; item.error = e.message;
-    if (e.status === 402) {
-      $("banner").innerHTML = `<div class="alert alert-warn">${esc(e.message)} <a href="/#pricing"><b>See plans →</b></a></div>`;
-      state.pending.filter(p => p.status === "processing" && !p.started).forEach(p => { p.status = "error"; p.error = "Monthly limit reached"; });
+    if (e.status === 429) {
+      notice(esc(e.message), "warn");
+      state.pending.filter(p => p.status === "working" && !p.started).forEach(p => { p.status = "error"; p.error = "Daily limit reached"; });
     }
   }
   render();
 }
 
-// ---------------------------------------------------------------- table
-async function loadDocs() {
-  state.docs = await (await api("/api/documents")).json();
-  render();
-}
-
-function setupTable() {
-  $("check-all").onchange = (e) => {
-    state.selected = e.target.checked ? new Set(state.docs.map(d => d.id)) : new Set();
-    render();
-  };
-  $("rows").addEventListener("click", (e) => {
-    const cb = e.target.closest("input[type=checkbox]");
-    const tr = e.target.closest("tr[data-id]");
-    if (!tr) return;
-    if (cb) {
-      cb.checked ? state.selected.add(tr.dataset.id) : state.selected.delete(tr.dataset.id);
-      $("export-selected").disabled = state.selected.size === 0;
-      return;
-    }
-    openDoc(tr.dataset.id);
+// ---------------------------------------------------------------- ledger
+function setupLedger() {
+  $("check-all").addEventListener("change", e => {
+    state.selected = e.target.checked ? new Set(state.docs.map(d => d.id)) : new Set(); render();
   });
-  $("export-all").onclick = () => download("/api/export.xlsx");
-  $("export-selected").onclick = () => download(`/api/export.xlsx?ids=${[...state.selected].join(",")}`);
+  $("rows").addEventListener("click", e => {
+    const tr = e.target.closest("tr[data-id]");
+    if (tr && e.target.matches("input[type=checkbox]")) {
+      e.target.checked ? state.selected.add(tr.dataset.id) : state.selected.delete(tr.dataset.id);
+      return renderFoot();
+    }
+    const dismiss = e.target.closest("[data-dismiss]");
+    if (dismiss) { state.pending = state.pending.filter(p => p.tmp !== dismiss.dataset.dismiss); return render(); }
+    if (tr) openDoc(tr.dataset.id);
+  });
+  $("rows").addEventListener("keydown", e => {
+    const tr = e.target.closest("tr[data-id]");
+    if (tr && e.key === "Enter" && e.target === tr) openDoc(tr.dataset.id);
+  });
+  $("export").addEventListener("click", () => {
+    const docs = state.selected.size ? state.docs.filter(d => state.selected.has(d.id)) : state.docs;
+    download(docs);
+  });
+  $("clear-all").addEventListener("click", () => {
+    if (!confirm("Remove all documents from this browser? Download the Excel first if you need it.")) return;
+    state.docs = []; state.selected.clear(); state.pending = state.pending.filter(p => p.status === "working"); save(); render();
+    toast("All documents removed");
+  });
 }
 
 function render() {
   const rows = [];
   for (const p of state.pending) {
-    rows.push(`<tr><td></td><td>${esc(p.filename)}</td>
-      <td colspan="4" class="muted small">${p.status === "error" ? esc(p.error) : '<span class="spinner"></span> Reading document…'}</td>
-      <td><span class="pill pill-${p.status}">${STATUS_LABEL[p.status]}</span></td></tr>`);
+    rows.push(`<tr>
+      <td></td>
+      <td colspan="4" style="color:var(--ink-2)">${p.status === "error" ? esc(p.error) : "Reading the document…"}</td>
+      <td><span class="status ${p.status}">${STATUS[p.status]}</span>${p.status === "error" ? ` <button class="x" data-dismiss="${p.tmp}" aria-label="Dismiss">✕</button>` : ""}</td>
+      <td class="file">${esc(p.filename)}</td></tr>`);
   }
   for (const d of state.docs) {
-    rows.push(`<tr class="clickable" data-id="${d.id}">
-      <td><input type="checkbox" style="width:auto" ${state.selected.has(d.id) ? "checked" : ""}></td>
-      <td>${esc(d.filename)}</td>
-      <td>${esc(d.vendor_name) || '<span class="muted">-</span>'}</td>
+    rows.push(`<tr class="doc" data-id="${d.id}" tabindex="0">
+      <td><input type="checkbox" aria-label="Select ${esc(d.vendor_name || d.filename)}" ${state.selected.has(d.id) ? "checked" : ""}></td>
+      <td class="vendor">${esc(d.vendor_name) || '<span style="color:var(--ink-3)">Unknown vendor</span>'}</td>
       <td>${esc(d.invoice_number)}</td>
-      <td>${esc(d.invoice_date)}</td>
-      <td class="num">${esc(money(d.total_amount, d.currency))}</td>
-      <td><span class="pill pill-${d.status}">${STATUS_LABEL[d.status] || d.status}</span></td></tr>`);
+      <td class="num">${esc(d.invoice_date)}</td>
+      <td class="amt">${d.total_amount != null ? `<span style="color:var(--ink-3);font-weight:500">${esc(d.currency || "")}</span> ${money(d.total_amount)}` : ""}</td>
+      <td><span class="status ${d.status}">${STATUS[d.status] || d.status}</span></td>
+      <td class="file">${esc(d.filename)}</td></tr>`);
   }
-  $("rows").innerHTML = rows.length ? rows.join("")
-    : `<tr><td colspan="7" class="empty">No documents yet. Drop your first invoice above. It takes about 10 seconds.</td></tr>`;
-  $("export-all").disabled = state.docs.length === 0;
-  $("export-selected").disabled = state.selected.size === 0;
+  $("rows").innerHTML = rows.length ? rows.join("") :
+    `<tr><td colspan="7"><div class="empty"><strong>Nothing here yet</strong>Drop an invoice or receipt anywhere on this page to get started.</div></td></tr>`;
+  $("check-all").checked = state.docs.length > 0 && state.selected.size === state.docs.length;
+  $("clear-all").disabled = state.docs.length === 0;
+  const n = state.docs.length;
+  $("nav-count").textContent = n ? `(${n})` : "";
+  renderFoot();
 }
 
-async function download(path) {
+function renderFoot() {
+  const n = state.docs.length, sel = state.selected.size;
+  const flagged = state.docs.filter(d => d.status === "needs_review").length;
+  $("export").disabled = n === 0;
+  $("export").textContent = sel ? `Download ${sel} selected` : "Download Excel";
+  $("ledger-foot").classList.toggle("hidden", n === 0);
+  $("foot-left").textContent = `${n} document${n === 1 ? "" : "s"}` + (flagged ? `, ${flagged} to check` : "");
+  const totals = {};
+  for (const d of state.docs) if (d.total_amount != null) totals[d.currency || "?"] = (totals[d.currency || "?"] || 0) + Number(d.total_amount);
+  $("foot-right").textContent = Object.entries(totals).map(([c, v]) => `${c} ${money(v)}`).join("   ");
+  $("foot-right").className = "num";
+}
+
+async function download(docs) {
+  if (!docs.length) return;
   try {
-    const blob = await (await api(path)).blob();
+    const blob = await post("/api/export", { documents: docs }, true);
     const url = URL.createObjectURL(blob);
-    const a = Object.assign(document.createElement("a"), { href: url, download: `${state.cfg.app_name}-${new Date().toISOString().slice(0, 10)}.xlsx` });
+    const a = Object.assign(document.createElement("a"), { href: url, download: `ReXtra-${new Date().toISOString().slice(0, 10)}.xlsx` });
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
+    toast(`Downloaded ${docs.length} document${docs.length === 1 ? "" : "s"}`);
   } catch (e) { toast(e.message); }
 }
 
 // ---------------------------------------------------------------- drawer
-const FIELDS = ["document_type", "currency", "vendor_name", "vendor_tax_id", "customer_name", "invoice_number",
-  "invoice_date", "due_date", "subtotal", "tax_amount", "discount", "total_amount", "payment_method", "vendor_address", "notes"];
+const FIELDS = ["vendor_name", "document_type", "vendor_tax_id", "invoice_number", "invoice_date", "due_date", "customer_name",
+  "currency", "subtotal", "tax_amount", "discount", "total_amount", "payment_method", "vendor_address", "notes"];
 const NUMERIC = new Set(["subtotal", "tax_amount", "discount", "total_amount"]);
+let lastFocus = null;
 
 function setupDrawer() {
-  const close = () => { $("drawer").classList.add("hidden"); $("overlay").classList.add("hidden"); state.current = null; };
-  $("d-close").onclick = close; $("overlay").onclick = close;
-  document.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
-  $("d-add-item").onclick = () => addItemRow({});
-  $("d-items").addEventListener("click", e => { if (e.target.dataset.remove !== undefined) e.target.closest("tr").remove(); });
+  $("d-close").onclick = closeDrawer; $("scrim").onclick = closeDrawer;
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && state.current) closeDrawer(); });
+  $("d-add").onclick = () => addItem({});
+  $("d-items").addEventListener("click", e => { if (e.target.closest("[data-remove]")) e.target.closest("tr").remove(); });
 
   $("d-save").onclick = async () => {
     const btn = $("d-save"); btn.disabled = true;
     try {
-      const updated = await (await api(`/api/documents/${state.current.id}`, { method: "PATCH", json: readForm() })).json();
-      const i = state.docs.findIndex(d => d.id === updated.id);
-      if (i >= 0) state.docs[i] = updated;
-      fillDrawer(updated); render(); toast("Saved ✓");
+      const checked = await post("/api/check", { ...state.current, ...readForm() });
+      const i = state.docs.findIndex(d => d.id === checked.id);
+      if (i >= 0) state.docs[i] = { ...state.docs[i], ...checked };
+      save(); fill(state.docs[i]); render();
+      toast(checked.warnings?.length ? "Saved. Some numbers still don't add up." : "Changes saved");
     } catch (e) { toast(e.message); }
     btn.disabled = false;
   };
-  $("d-delete").onclick = async () => {
-    if (!confirm("Delete this document's data? This cannot be undone.")) return;
-    try {
-      await api(`/api/documents/${state.current.id}`, { method: "DELETE" });
-      state.docs = state.docs.filter(d => d.id !== state.current.id);
-      state.selected.delete(state.current.id);
-      close(); render(); toast("Deleted");
-    } catch (e) { toast(e.message); }
+  $("d-delete").onclick = () => {
+    if (!confirm("Delete this document?")) return;
+    state.docs = state.docs.filter(d => d.id !== state.current.id);
+    state.selected.delete(state.current.id);
+    save(); closeDrawer(); render(); toast("Document deleted");
   };
-  $("d-export").onclick = () => download(`/api/export.xlsx?ids=${state.current.id}`);
+  $("d-export").onclick = () => download([{ ...state.current, ...readForm() }]);
 }
 
-async function openDoc(id) {
-  try {
-    const doc = await (await api(`/api/documents/${id}`)).json();
-    fillDrawer(doc);
-    $("drawer").classList.remove("hidden"); $("overlay").classList.remove("hidden");
-  } catch (e) { toast(e.message); }
+function openDoc(id) {
+  const doc = state.docs.find(d => d.id === id);
+  if (!doc) return;
+  lastFocus = document.activeElement;
+  fill(doc);
+  $("drawer").classList.remove("hidden"); $("scrim").classList.remove("hidden");
+  document.body.style.overflow = "hidden";
+  $("f-vendor_name").focus();
 }
 
-function fillDrawer(doc) {
+function closeDrawer() {
+  $("drawer").classList.add("hidden"); $("scrim").classList.add("hidden");
+  document.body.style.overflow = ""; state.current = null;
+  lastFocus?.focus?.();
+}
+
+function fill(doc) {
   state.current = doc;
   $("d-title").textContent = doc.vendor_name || doc.filename;
-  $("d-sub").textContent = `${doc.filename} · ${STATUS_LABEL[doc.status] || doc.status}` +
-    (doc.confidence != null && doc.status !== "reviewed" ? ` · ${Math.round(doc.confidence * 100)}% confidence` : "");
+  const conf = doc.confidence != null && doc.status !== "reviewed" ? `, ${Math.round(doc.confidence * 100)}% confident` : "";
+  $("d-sub").textContent = `${doc.filename}${conf}`;
   const w = doc.warnings || [];
-  $("d-warnings").innerHTML = w.length ? `<div class="alert alert-warn"><b>Please check:</b><ul style="margin:6px 0 0;padding-left:18px">${w.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
-  const form = $("d-form");
-  for (const f of FIELDS) form.elements[f].value = doc[f] ?? "";
+  $("d-warnings").innerHTML = w.length
+    ? `<div class="notice warn"><b>Check the highlighted fields</b><ul style="margin:6px 0 0;padding-left:18px">${w.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
+  const flagged = new Set();
+  const wt = w.join(" ").toLowerCase();
+  if (wt.includes("subtotal")) flagged.add("subtotal");
+  if (wt.includes("total")) flagged.add("total_amount");
+  if (wt.includes("date not found")) flagged.add("invoice_date");
+  for (const f of FIELDS) {
+    const el = $("d-form").elements[f];
+    el.value = doc[f] ?? "";
+    el.classList.toggle("flag", flagged.has(f));
+  }
   $("d-items").innerHTML = "";
-  (doc.line_items || []).forEach(addItemRow);
+  (doc.line_items || []).forEach(addItem);
 }
 
-function addItemRow(it) {
+function addItem(it) {
   const tr = document.createElement("tr");
   tr.innerHTML = `
-    <td><input data-k="description" value="${esc(it.description)}" style="min-width:220px"></td>
-    <td><input data-k="quantity" type="number" step="any" value="${it.quantity ?? ""}" style="width:70px"></td>
-    <td><input data-k="unit_price" type="number" step="any" value="${it.unit_price ?? ""}" style="width:100px"></td>
-    <td><input data-k="amount" type="number" step="any" value="${it.amount ?? ""}" style="width:110px"></td>
-    <td><button type="button" class="btn btn-ghost btn-sm" data-remove>✕</button></td>`;
+    <td><input data-k="description" value="${esc(it.description)}" aria-label="Description"></td>
+    <td class="n"><input data-k="quantity" type="number" step="any" value="${it.quantity ?? ""}" aria-label="Quantity"></td>
+    <td class="p"><input data-k="unit_price" type="number" step="any" value="${it.unit_price ?? ""}" aria-label="Unit price"></td>
+    <td class="p"><input data-k="amount" type="number" step="any" value="${it.amount ?? ""}" aria-label="Amount"></td>
+    <td><button type="button" class="x" data-remove aria-label="Remove line">✕</button></td>`;
   $("d-items").appendChild(tr);
 }
 
