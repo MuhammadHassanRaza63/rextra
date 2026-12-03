@@ -5,119 +5,159 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ReXtra: turn invoices and receipts into Excel</title>
 <meta name="description" content="Drop invoices, receipts or bank statements. ReXtra reads vendor, dates, tax, totals and every line item, checks the math, and gives you a clean Excel file. Free, no sign-up.">
-<meta name="theme-color" content="#1E6B52">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231E6B52'/%3E%3Cpath d='M9 7h14v18l-2.3-1.6L18.3 25 16 23.4 13.7 25l-2.4-1.6L9 25z' fill='%23fff'/%3E%3Cpath d='M12 12h8M12 16h8M12 20h5' stroke='%231E6B52' stroke-width='1.6'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#040A1C">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2322D3EE'/%3E%3Cstop offset='1' stop-color='%234F46E5'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='9' fill='url(%23g)'/%3E%3Cpath d='M11 24V8h6.5a4.75 4.75 0 0 1 0 9.5H11M17 17.5l5.5 6.5' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,300..800&family=Public+Sans:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700;800&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/css/style.css">
 </head>
 <body>
 
-<header class="wrap nav">
-  <a class="logo" href="/" aria-label="ReXtra home">
-    <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#1E6B52"/><path d="M9 7h14v18l-2.3-1.6L18.3 25 16 23.4 13.7 25l-2.4-1.6L9 25z" fill="#fff"/><path d="M12 12h8M12 16h8M12 20h5" stroke="#1E6B52" stroke-width="1.6"/></svg>
-    ReXtra
-  </a>
-  <nav class="nav-links">
-    <a href="#how">How it works</a>
-    <a href="#checks">Math checks</a>
-    <a href="#faq">Questions</a>
-    <a href="#workspace" class="btn btn-line btn-sm">Your documents <span id="nav-count"></span></a>
-  </nav>
-</header>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22D3EE"/><stop offset="1" stop-color="#4F46E5"/></linearGradient>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 12l2 2 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-calc" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 7.5h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-sheet" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 9.5h16M4 14.5h16M10 9.5V20" stroke="currentColor" stroke-width="1.8"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 12h17M12 3.5c2.5 2.6 3.5 5.4 3.5 8.5s-1 5.9-3.5 8.5c-2.5-2.6-3.5-5.4-3.5-8.5s1-5.9 3.5-8.5z" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M7 17.5h-.5a4 4 0 0 1-.6-7.96 6 6 0 0 1 11.7-1.04A4.5 4.5 0 0 1 17.5 17.5H17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M12 20v-8M9 14.5l3-3 3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+    <symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M14 3v5h5M8.5 13h7M8.5 17h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.5v2.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-stack" viewBox="0 0 24 24"><path d="M12 3l9 4.5-9 4.5-9-4.5zM3 12l9 4.5 9-4.5M3 16.5L12 21l9-4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 10v4.5M12 17.5h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M14 7l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </defs>
+</svg>
+
+<div class="nav-bar" id="nav-bar">
+  <header class="wrap nav">
+    <a class="logo" href="/" aria-label="ReXtra home">
+      <svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="url(#lg)"/><path d="M11 24V8h6.5a4.75 4.75 0 0 1 0 9.5H11M17 17.5l5.5 6.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      ReXtra
+    </a>
+    <nav class="nav-links">
+      <a href="#how">How it works</a>
+      <a href="#features">Features</a>
+      <a href="#faq">FAQ</a>
+      <a href="#workspace" class="btn btn-ghost btn-sm">My documents <span class="count" id="nav-count"></span></a>
+    </nav>
+  </header>
+</div>
 
 <main>
   <section class="hero">
     <div class="wrap hero-grid">
       <div>
-        <h1>Receipts in.<span class="line2">Spreadsheet out.</span></h1>
-        <p class="hero-sub">Drop invoices, receipts or bank statements. ReXtra reads every line, checks the math and hands you a clean Excel file. No typing, no account.</p>
-
-        <label class="drop" id="drop" for="file">
-          <span class="drop-icon" aria-hidden="true">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
-          </span>
-          <span>
-            <strong>Drop files here, or choose them</strong>
-            <span class="drop-hint">PDF, JPG, PNG or WEBP. Several at once is fine.</span>
-          </span>
-          <input type="file" id="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,application/pdf,image/*" hidden>
-        </label>
-
-        <ul class="hero-facts">
-          <li><svg class="tick" viewBox="0 0 16 16" fill="none" stroke="#1E6B52" stroke-width="2.2"><path d="M3 8.5l3 3 7-7"/></svg>Free, no sign-up</li>
-          <li><svg class="tick" viewBox="0 0 16 16" fill="none" stroke="#1E6B52" stroke-width="2.2"><path d="M3 8.5l3 3 7-7"/></svg>Files are never stored</li>
-          <li><svg class="tick" viewBox="0 0 16 16" fill="none" stroke="#1E6B52" stroke-width="2.2"><path d="M3 8.5l3 3 7-7"/></svg>English, Urdu, any layout</li>
+        <span class="pill"><span class="dot"></span>AI document extraction, free to use</span>
+        <h1>Paperwork in.<span class="grad-text">Clean Excel out.</span></h1>
+        <p class="hero-sub">Upload invoices, receipts or bank statements as PDF or photo. ReXtra pulls out the vendor, dates, tax, totals and every line item, checks the math, and builds your spreadsheet.</p>
+        <div class="hero-cta">
+          <label class="btn btn-glow" for="file">
+            <svg width="20" height="20"><use href="#i-upload"/></svg>Upload documents
+          </label>
+          <a class="btn btn-ghost" href="#how"><span class="play"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M2.5 1.5l6 3.5-6 3.5z" fill="currentColor"/></svg></span>See how it works</a>
+        </div>
+        <ul class="assure">
+          <li><svg width="18" height="18"><use href="#i-lock"/></svg>No sign-up</li>
+          <li><svg width="18" height="18"><use href="#i-shield"/></svg>Files are never stored</li>
+          <li><svg width="18" height="18"><use href="#i-globe"/></svg>English and Urdu</li>
         </ul>
       </div>
 
-      <div class="stage" aria-hidden="true">
-        <div class="receipt">
-          <div class="r-head">AL-NOOR TRADERS</div>
-          <div class="r-sub">Saddar, Karachi<br>NTN 4417026-3</div>
-          <div class="r-row" data-i style="--i:0"><span>INV #</span><span>2041</span></div>
-          <div class="r-row" data-i style="--i:1"><span>DATE</span><span>14/11/2026</span></div>
-          <div class="r-sep"></div>
-          <div class="r-row"><span>A4 paper x20</span><span>18,000</span></div>
-          <div class="r-row"><span>Toner x2</span><span>9,500</span></div>
-          <div class="r-sep"></div>
-          <div class="r-row" data-i style="--i:2"><span>SUBTOTAL</span><span>27,500</span></div>
-          <div class="r-row" data-i style="--i:3"><span>GST 18%</span><span>4,950</span></div>
-          <div class="r-row r-total" data-i style="--i:4"><span>TOTAL Rs</span><span>32,450</span></div>
-          <div class="r-sep"></div>
-          <div class="r-sub" style="margin:0">Thank you!</div>
-        </div>
+      <div class="scene-box" aria-hidden="true">
+        <div class="scene">
+          <div class="platform"></div>
+          <div class="orbit"></div>
+          <div class="chip c-pdf"><svg width="18" height="18" style="color:#fff"><use href="#i-doc"/></svg>PDF</div>
+          <div class="chip c-xls"><svg width="18" height="18" style="color:#fff"><use href="#i-sheet"/></svg>XLSX</div>
+          <div class="chip c-img"><svg width="18" height="18" style="color:#fff"><use href="#i-spark"/></svg>JPG</div>
 
-        <div class="sheet">
-          <div class="sheet-bar"><i></i>ReXtra-export.xlsx</div>
-          <table>
-            <thead><tr><th class="rownum"></th><th>Field</th><th>Value</th></tr></thead>
-            <tbody>
-              <tr><td class="rownum">1</td><td class="k">Vendor</td><td class="v"><span style="--i:0">Al-Noor Traders</span></td></tr>
-              <tr><td class="rownum">2</td><td class="k">Tax ID</td><td class="v"><span style="--i:0">4417026-3</span></td></tr>
-              <tr><td class="rownum">3</td><td class="k">Invoice #</td><td class="v"><span style="--i:0">2041</span></td></tr>
-              <tr><td class="rownum">4</td><td class="k">Date</td><td class="v"><span style="--i:1">2026-11-14</span></td></tr>
-              <tr><td class="rownum">5</td><td class="k">Currency</td><td class="v"><span style="--i:1">PKR</span></td></tr>
-              <tr><td class="rownum">6</td><td class="k">Subtotal</td><td class="v"><span style="--i:2">27,500.00</span></td></tr>
-              <tr><td class="rownum">7</td><td class="k">Tax</td><td class="v"><span style="--i:3">4,950.00</span></td></tr>
-              <tr><td class="rownum">8</td><td class="k">Total</td><td class="v hl"><span style="--i:4">32,450.00</span></td></tr>
-              <tr><td class="rownum">9</td><td class="k">Line items</td><td class="v"><span style="--i:5">2 rows, on sheet 2</span></td></tr>
-            </tbody>
-          </table>
+          <div class="paper">
+            <h4>INVOICE</h4>
+            <div class="meta">Al-Noor Traders, Saddar, Karachi<br>No. 2041, 14 Nov 2026</div>
+            <div class="bar" style="width:70%"></div>
+            <div class="bar" style="width:46%"></div>
+            <div class="tbl">
+              <div class="tr"><i></i><i></i><i></i></div>
+              <div class="tr"><i style="width:80%"></i><i></i><i></i></div>
+              <div class="tr"><i style="width:60%"></i><i></i><i></i></div>
+              <div class="tr"><i style="width:72%"></i><i></i><i></i></div>
+            </div>
+            <div class="bar" style="width:38%;margin-left:auto"></div>
+            <div class="tot"><span>Total</span><b>Rs 32,450</b></div>
+            <div class="scan"></div>
+          </div>
+
+          <div class="beam"></div>
+
+          <div class="result glass">
+            <div class="result-head"><span class="ok"><svg width="16" height="16" style="color:#fff"><use href="#i-check"/></svg></span>Extraction complete</div>
+            <dl>
+              <div class="r"><dt>Vendor</dt><dd style="--i:0">Al-Noor Traders</dd></div>
+              <div class="r"><dt>Date</dt><dd style="--i:1">2026-11-14</dd></div>
+              <div class="r"><dt>Tax (18%)</dt><dd style="--i:2">4,950.00</dd></div>
+              <div class="r"><dt>Total</dt><dd style="--i:3">32,450.00</dd></div>
+              <div class="r"><dt>Math check</dt><dd style="--i:4;color:var(--green)">Adds up</dd></div>
+            </dl>
+            <div class="fake-btn"><svg width="18" height="18"><use href="#i-sheet"/></svg>Download Excel</div>
+          </div>
         </div>
+      </div>
+    </div>
+
+    <div class="wrap">
+      <div class="strip glass">
+        <div><span class="ico"><svg width="22" height="22"><use href="#i-shield"/></svg></span><p><b>Private by design</b><span>Read, then discarded</span></p></div>
+        <div><span class="ico"><svg width="22" height="22"><use href="#i-calc"/></svg></span><p><b>Math-checked</b><span>Totals cross-verified</span></p></div>
+        <div><span class="ico"><svg width="22" height="22"><use href="#i-sheet"/></svg></span><p><b>Excel-ready</b><span>Real dates and numbers</span></p></div>
+        <div><span class="ico"><svg width="22" height="22"><use href="#i-stack"/></svg></span><p><b>Bulk upload</b><span>Many files at once</span></p></div>
       </div>
     </div>
   </section>
 
-  <section class="workspace wrap" id="workspace">
-    <div class="ws-head">
-      <div>
-        <h2>Your documents</h2>
-        <p>Saved in this browser only. Click a row to review or edit it.</p>
+  <section class="section workspace" id="workspace">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="tag">Workspace</span>
+        <h2>Drop your documents and watch them fill in</h2>
+        <p>Results stay in this browser, so they're here when you come back.</p>
       </div>
-      <div class="ws-actions">
-        <button class="btn btn-quiet btn-sm" id="clear-all" disabled>Clear all</button>
-        <label class="btn btn-line btn-sm" for="file">Add files</label>
-        <button class="btn btn-green btn-sm" id="export" disabled>Download Excel</button>
-      </div>
-    </div>
-    <div id="notice"></div>
-    <div class="ledger">
-      <div class="ledger-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th style="width:44px"><input type="checkbox" id="check-all" aria-label="Select all"></th>
-              <th>Vendor</th><th>Invoice #</th><th>Date</th><th class="amt">Total</th><th>Status</th><th>File</th>
-            </tr>
-          </thead>
-          <tbody id="rows"></tbody>
-        </table>
-      </div>
-      <div class="ledger-foot" id="ledger-foot">
-        <span id="foot-left"></span>
-        <span id="foot-right"></span>
+      <div class="ws glass">
+        <label class="drop" id="drop" for="file">
+          <span class="ico lg"><svg width="28" height="28"><use href="#i-upload"/></svg></span>
+          <span>
+            <strong>Drop files here, or click to choose</strong>
+            <span class="drop-hint">PDF, JPG, PNG or WEBP. You can drop files anywhere on the page.</span>
+          </span>
+          <input type="file" id="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,application/pdf,image/*" hidden>
+        </label>
+
+        <div class="ws-head">
+          <div><h3>My documents</h3><p>Click a row to review or edit it.</p></div>
+          <div class="ws-actions">
+            <button class="btn btn-quiet btn-sm" id="clear-all" disabled>Clear all</button>
+            <button class="btn btn-glow btn-sm" id="export" disabled>Download Excel</button>
+          </div>
+        </div>
+        <div id="notice"></div>
+        <div class="ledger">
+          <div class="ledger-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:44px"><input type="checkbox" id="check-all" aria-label="Select all"></th>
+                  <th>Vendor</th><th>Invoice #</th><th>Date</th><th class="amt">Total</th><th>Status</th><th>File</th>
+                </tr>
+              </thead>
+              <tbody id="rows"></tbody>
+            </table>
+          </div>
+          <div class="ledger-foot" id="ledger-foot"><span id="foot-left"></span><span id="foot-right"></span></div>
+        </div>
       </div>
     </div>
   </section>
@@ -125,88 +165,110 @@
   <section class="section" id="how">
     <div class="wrap">
       <div class="section-head">
-        <h2>From paper to ledger in under a minute</h2>
-        <p>No templates to set up and nothing to install. It works on documents from any vendor, in any layout.</p>
+        <span class="tag">How it works</span>
+        <h2>Three steps, no setup</h2>
+        <p>No templates, no training, nothing to install.</p>
       </div>
       <div class="steps">
-        <div class="step"><h3>Drop your files</h3><p>PDFs, scans or phone photos. Add a whole month of receipts at once.</p></div>
-        <div class="step"><h3>Review what's highlighted</h3><p>Totals are cross-checked. Anything that doesn't add up is marked in yellow for you to fix.</p></div>
-        <div class="step"><h3>Download Excel</h3><p>One file with a summary sheet and a line-items sheet, with real dates and number formats.</p></div>
+        <div class="step glass">
+          <span class="ico lg"><svg width="28" height="28"><use href="#i-upload"/></svg></span>
+          <div><h3><span class="n">1</span>Upload</h3><p>Drag in PDFs, scans or phone photos. Add as many as you like.</p></div>
+        </div>
+        <svg class="arrow" width="26" height="26"><use href="#i-arrow"/></svg>
+        <div class="step glass">
+          <span class="ico lg"><svg width="28" height="28"><use href="#i-spark"/></svg></span>
+          <div><h3><span class="n">2</span>AI reads and checks</h3><p>Vendor, tax ID, dates, currency, amounts and line items, then the math is verified.</p></div>
+        </div>
+        <svg class="arrow" width="26" height="26"><use href="#i-arrow"/></svg>
+        <div class="step glass">
+          <span class="ico lg"><svg width="28" height="28"><use href="#i-download"/></svg></span>
+          <div><h3><span class="n">3</span>Review and export</h3><p>Fix anything flagged in yellow, then download one Excel file for all of them.</p></div>
+        </div>
       </div>
     </div>
   </section>
 
-  <section class="section">
+  <section class="section" id="features">
     <div class="wrap">
       <div class="section-head">
-        <h2>Everything your books need, pulled out for you</h2>
+        <span class="tag">Features</span>
+        <h2>Built for real-world paperwork</h2>
       </div>
-      <div class="fields">
-        <div><b>Vendor</b><span>Name and address</span></div>
-        <div><b>Tax ID</b><span>NTN, VAT, GST or EIN</span></div>
-        <div><b>Invoice number</b><span>As printed</span></div>
-        <div><b>Dates</b><span>Issue and due date</span></div>
-        <div><b>Currency</b><span>PKR, USD, AED, GBP and more</span></div>
-        <div><b>Amounts</b><span>Subtotal, tax, discount, total</span></div>
-        <div><b>Line items</b><span>Description, quantity, price</span></div>
-        <div><b>Payment</b><span>Cash, card, bank transfer</span></div>
+      <div class="features">
+        <div class="feature glass"><span class="ico"><svg width="22" height="22"><use href="#i-doc"/></svg></span><div><h3>Any layout</h3><p>Invoices, receipts, credit notes and bank statements from any vendor.</p></div></div>
+        <div class="feature glass"><span class="ico"><svg width="22" height="22"><use href="#i-calc"/></svg></span><div><h3>Math checks</h3><p>Line items, subtotal, tax and total are added up again and compared.</p></div></div>
+        <div class="feature glass"><span class="ico"><svg width="22" height="22"><use href="#i-globe"/></svg></span><div><h3>Multi-currency</h3><p>PKR, USD, AED, GBP, EUR and more, detected from the document.</p></div></div>
+        <div class="feature glass"><span class="ico"><svg width="22" height="22"><use href="#i-sheet"/></svg></span><div><h3>Excel-ready</h3><p>A summary sheet and a line-items sheet with filters and frozen headers.</p></div></div>
+        <div class="feature glass"><span class="ico"><svg width="22" height="22"><use href="#i-lock"/></svg></span><div><h3>Private by design</h3><p>No account, no file storage. Your results live only in your browser.</p></div></div>
+        <div class="feature glass"><span class="ico"><svg width="22" height="22"><use href="#i-stack"/></svg></span><div><h3>Bulk upload</h3><p>Drop a whole month of receipts and export them in one go.</p></div></div>
       </div>
     </div>
   </section>
 
   <section class="section" id="checks">
-    <div class="wrap check-demo">
-      <div>
-        <div class="section-head" style="margin-bottom:0">
-          <h2>It checks the math, so you only check the yellow</h2>
-          <p>Every document is added up again after it's read. When the numbers disagree, ReXtra highlights the field and tells you why.</p>
+    <div class="wrap">
+      <div class="check glass">
+        <div>
+          <span class="tag">Math checks</span>
+          <h2>You only review what's flagged</h2>
+          <p>After reading a document, ReXtra adds everything up again. If the numbers disagree, the field turns yellow and you see exactly why.</p>
+          <ul class="check-list">
+            <li><svg width="20" height="20"><use href="#i-check"/></svg>Line items add up to the subtotal</li>
+            <li><svg width="20" height="20"><use href="#i-check"/></svg>Subtotal plus tax minus discount equals the total</li>
+            <li><svg width="20" height="20"><use href="#i-check"/></svg>Quantity times price matches each line</li>
+            <li><svg width="20" height="20"><use href="#i-check"/></svg>Missing dates or totals are flagged</li>
+          </ul>
         </div>
-        <ul class="check-list">
-          <li>Line items add up to the subtotal</li>
-          <li>Subtotal plus tax minus discount equals the total</li>
-          <li>Quantity times unit price matches each line</li>
-          <li>Missing dates or totals are flagged</li>
-        </ul>
-      </div>
-      <div class="check-card" aria-label="Example of a flagged total">
-        <div class="row"><span>Subtotal</span><span>27,500.00</span></div>
-        <div class="row"><span>Tax</span><span>4,950.00</span></div>
-        <div class="row bad"><span>Total</span><span>34,250.00</span></div>
-        <p class="note">Subtotal + tax − discount = 32,450.00 but total is 34,250.00.</p>
+        <div class="calc" aria-label="Example of a flagged total">
+          <div class="row"><span>Subtotal</span><span>27,500.00</span></div>
+          <div class="row"><span>Tax</span><span>4,950.00</span></div>
+          <div class="row"><span>Discount</span><span>0.00</span></div>
+          <div class="row bad"><span>Total</span><span>34,250.00</span></div>
+          <p class="why"><svg width="18" height="18"><use href="#i-alert"/></svg>Subtotal + tax − discount = 32,450.00, but the total says 34,250.00.</p>
+        </div>
       </div>
     </div>
   </section>
 
   <section class="section" id="faq">
-    <div class="wrap">
-      <div class="section-head"><h2>Questions</h2></div>
-      <div class="faq">
-        <details><summary>Do I need an account?</summary><p>No. Open the page, drop your files and download the Excel. Your results are saved in this browser so they're still here when you come back. Clearing your browser data removes them.</p></details>
+    <div class="wrap faq-grid">
+      <div class="section-head">
+        <span class="tag">FAQ</span>
+        <h2>Questions, answered</h2>
+        <p>Something else? <a href="#" data-support-email>Email us</a>.</p>
+      </div>
+      <div class="faq glass">
+        <details><summary>Do I need an account?</summary><p>No. Open the page, drop your files and download the Excel. Results are saved in this browser, so they're still here when you come back. Clearing your browser data removes them.</p></details>
         <details><summary>Do you keep my files?</summary><p>No. Each file is sent to the AI for reading and then discarded. Nothing is saved on our servers, not even the extracted numbers.</p></details>
-        <details><summary>How accurate is it?</summary><p>Very accurate on clear, printed documents. Because every result is checked for math errors, the mistakes it does make are usually highlighted for you before you export.</p></details>
+        <details><summary>How accurate is it?</summary><p>Very accurate on clear, printed documents. Every result is checked for math errors, so the mistakes it does make are usually highlighted before you export.</p></details>
         <details><summary>Which files work?</summary><p>PDF, JPG, PNG and WEBP. PDFs can be up to <span data-max-mb>4</span> MB, and large phone photos are shrunk automatically before upload. iPhone HEIC photos need to be exported as JPG first.</p></details>
-        <details><summary>Does it read Urdu or handwriting?</summary><p>Printed Urdu and mixed English-Urdu documents work well. Neat handwriting usually works; anything unclear gets flagged for review.</p></details>
+        <details><summary>Does it read Urdu or handwriting?</summary><p>Printed Urdu and mixed English-Urdu documents work well. Neat handwriting usually works; anything unclear is flagged for review.</p></details>
         <details><summary>Is there a limit?</summary><p>To keep it free for everyone, each visitor can process up to <span data-daily>25</span> documents a day.</p></details>
       </div>
     </div>
   </section>
 
-  <section class="closing">
-    <div class="wrap">
-      <h2>Your next stack of receipts takes one drag.</h2>
-      <a href="#top" class="btn btn-green" id="closing-cta">Upload documents</a>
-    </div>
-  </section>
+  <div class="wrap">
+    <section class="closing glass">
+      <div>
+        <h2>Your next stack of receipts is one drag away.</h2>
+        <p>Free, private, and ready in seconds.</p>
+      </div>
+      <button class="btn btn-glow" id="closing-cta"><svg width="20" height="20"><use href="#i-upload"/></svg>Upload documents</button>
+    </section>
+  </div>
 </main>
 
 <footer>
   <div class="wrap">
-    <span>© <span id="yr"></span> ReXtra</span>
+    <div>
+      <a class="logo" href="/"><svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="url(#lg)"/><path d="M11 24V8h6.5a4.75 4.75 0 0 1 0 9.5H11M17 17.5l5.5 6.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>ReXtra</a>
+      <p class="tagline">© <span id="yr"></span> ReXtra. Extract, check, export.</p>
+    </div>
     <nav><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="#" data-support-email>Contact</a></nav>
   </div>
 </footer>
 
-<!-- Review drawer -->
 <div class="scrim hidden" id="scrim"></div>
 <aside class="drawer hidden" id="drawer" role="dialog" aria-modal="true" aria-labelledby="d-title">
   <div class="drawer-head">
@@ -245,9 +307,9 @@
   </div>
   <div class="drawer-foot">
     <button class="btn btn-danger btn-sm" id="d-delete">Delete</button>
-    <div style="display:flex;gap:8px">
-      <button class="btn btn-line btn-sm" id="d-export">Download this one</button>
-      <button class="btn btn-green btn-sm" id="d-save">Save changes</button>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn btn-ghost btn-sm" id="d-export">Download this one</button>
+      <button class="btn btn-glow btn-sm" id="d-save">Save changes</button>
     </div>
   </div>
 </aside>

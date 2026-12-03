@@ -54,6 +54,10 @@ async function post(path, body, asBlob = false) {
     document.querySelectorAll("[data-support-email]").forEach(el => { el.href = `mailto:${state.cfg.support_email}`; });
   } catch (_) {}
 
+  const bar = $("nav-bar");
+  const onScroll = () => bar.classList.toggle("scrolled", scrollY > 10);
+  addEventListener("scroll", onScroll, { passive: true }); onScroll();
+
   setupUpload();
   setupLedger();
   setupDrawer();
@@ -191,7 +195,7 @@ function render() {
   $("check-all").checked = state.docs.length > 0 && state.selected.size === state.docs.length;
   $("clear-all").disabled = state.docs.length === 0;
   const n = state.docs.length;
-  $("nav-count").textContent = n ? `(${n})` : "";
+  $("nav-count").textContent = n ? String(n) : "";
   renderFoot();
 }
 
