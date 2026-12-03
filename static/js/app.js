@@ -48,7 +48,7 @@ const CONCURRENCY = 2;
 function enqueue(files) {
   for (const f of files) {
     const item = { tmpId: crypto.randomUUID(), filename: f.name, status: "processing", file: f };
-    if (f.size > state.cfg.max_file_mb * 1024 * 1024) { item.status = "error"; item.error = "File too large"; }
+    if (!f.type.startsWith("image/") && f.size > state.cfg.max_file_mb * 1024 * 1024) { item.status = "error"; item.error = `File is larger than ${state.cfg.max_file_mb} MB`; }
     state.pending.unshift(item);
   }
   render();
@@ -64,9 +64,29 @@ function pump() {
   }
 }
 
+// Phone photos are often 5-12 MB. Shrink them in the browser before upload:
+// faster uploads and they stay under the server's request size limit.
+async function shrinkImage(file) {
+  if (!file.type.startsWith("image/") || file.type === "image/gif" || file.size < 1.5 * 1024 * 1024) return file;
+  try {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bmp.width * scale); canvas.height = Math.round(bmp.height * scale);
+    canvas.getContext("2d").drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise(r => canvas.toBlob(r, "image/jpeg", 0.85));
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" });
+  } catch (_) { return file; }
+}
+
 async function upload(item) {
   const fd = new FormData();
-  fd.append("file", item.file);
+  const file = await shrinkImage(item.file);
+  if (file.size > state.cfg.max_file_mb * 1024 * 1024) {
+    item.status = "error"; item.error = `File is larger than ${state.cfg.max_file_mb} MB`; render(); return;
+  }
+  fd.append("file", file, file.name);
   try {
     const doc = await (await api("/api/extract", { method: "POST", body: fd })).json();
     state.pending = state.pending.filter(p => p !== item);

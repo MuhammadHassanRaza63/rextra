@@ -27,7 +27,8 @@ ANTHROPIC_API_KEY = _env("ANTHROPIC_API_KEY")
 ANTHROPIC_MODEL = _env("ANTHROPIC_MODEL", "claude-haiku-5-5")
 
 # Upload limits
-MAX_FILE_MB = int(_env("MAX_FILE_MB", "10"))
+# Vercel functions reject request bodies over 4.5 MB, so use 4 MB there.
+MAX_FILE_MB = int(_env("MAX_FILE_MB", "4" if os.getenv("VERCEL") else "10"))
 ALLOWED_TYPES = {
     "application/pdf": "document",
     "image/png": "image",
