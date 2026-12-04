@@ -1,7 +1,9 @@
-"""Turns an invoice / receipt / statement file into structured data using Claude.
+"""Turns invoice / receipt / statement pages into structured data with a vision model.
 
-Claude is forced to answer through a tool call, so the output always matches
-INVOICE_SCHEMA. normalize() then cleans types and adds sanity-check warnings.
+Groq (default): JSON mode with an explicit template, reasoning off. If the first
+pass misses the key fields, a second pass transcribes the text first and then
+structures it. normalize() maps whatever key names the model used onto our
+schema, cleans types and adds math-check warnings.
 """
 from __future__ import annotations
 
@@ -9,7 +11,7 @@ import base64
 import json
 import logging
 import re
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 import httpx
@@ -18,283 +20,496 @@ from . import config
 
 log = logging.getLogger("rextra.extractor")
 
+GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
 
-_num = {"type": ["number", "null"]}
-_str = {"type": ["string", "null"]}
+DOC_TYPES = ("invoice", "receipt", "bank_statement", "credit_note", "other")
 
-INVOICE_SCHEMA: dict[str, Any] = {
-    "type": "object",
-    "properties": {
-        "document_type": {
-            "type": "string",
-            "enum": ["invoice", "receipt", "bank_statement", "credit_note", "other"],
-        },
-        "vendor_name": _str,
-        "vendor_address": _str,
-        "vendor_tax_id": {**_str, "description": "NTN / VAT / GST / EIN number of the seller"},
-        "customer_name": _str,
-        "invoice_number": _str,
-        "invoice_date": {**_str, "description": "ISO format YYYY-MM-DD"},
-        "due_date": {**_str, "description": "ISO format YYYY-MM-DD"},
-        "currency": {**_str, "description": "ISO 4217 code, e.g. PKR, USD, EUR"},
-        "subtotal": _num,
-        "tax_amount": _num,
-        "discount": _num,
-        "total_amount": _num,
-        "payment_method": _str,
-        "line_items": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "description": _str,
-                    "quantity": _num,
-                    "unit_price": _num,
-                    "amount": _num,
-                },
-                "required": ["description", "amount"],
-            },
-        },
-        "notes": {**_str, "description": "Anything important that does not fit other fields"},
-        "confidence": {
-            "type": "number",
-            "description": "0 to 1: how sure you are the extraction is correct and complete",
-        },
-    },
-    "required": ["document_type", "vendor_name", "total_amount", "currency", "line_items", "confidence"],
+TEMPLATE = {
+    "document_type": "invoice | receipt | bank_statement | credit_note | other",
+    "vendor_name": "string or null",
+    "vendor_address": "string or null",
+    "vendor_tax_id": "string or null (NTN, STRN, VAT, GST, EIN of the seller)",
+    "customer_name": "string or null",
+    "invoice_number": "string or null",
+    "invoice_date": "YYYY-MM-DD or null",
+    "due_date": "YYYY-MM-DD or null",
+    "currency": "3-letter ISO code like PKR, USD, AED, or null",
+    "subtotal": "number or null",
+    "tax_amount": "number or null",
+    "discount": "number or null",
+    "total_amount": "number or null",
+    "payment_method": "string or null",
+    "line_items": [{"description": "string", "quantity": "number or null",
+                    "unit_price": "number or null", "amount": "number or null"}],
+    "notes": "string or null",
+    "confidence": "number from 0 to 1",
 }
 
-SYSTEM_PROMPT = """You are a meticulous accounting data-entry expert.
-Extract data from the attached financial document exactly as printed.
+RULES = """You are an expert accountant doing data entry from a financial document (invoice, receipt, bill or bank statement).
+Read EVERY part of the document carefully, including small print, headers, footers, stamps and handwriting.
+
+Return ONLY one JSON object with exactly these keys:
+{template}
+
 Rules:
-- Never invent values. Use null when a field is missing or unreadable.
-- Dates must be YYYY-MM-DD. Interpret ambiguous dates using the document's country conventions.
-- Numbers must be plain numbers (no currency symbols, no thousands separators).
-- Currency: infer from symbols, country or text (Rs/PKR -> PKR, $ -> USD unless clearly another dollar).
-- For bank statements put each transaction in line_items (description = date + narration, amount = signed value).
-- The document may be in English, Urdu or another language; output field values in their original language except dates and numbers.
-Always respond by calling the record_document tool."""
+- Copy values exactly as printed. Never invent anything. Use null only when a value truly is not on the document.
+- vendor_name is the business that issued the document (usually the name or logo at the top), not the customer.
+- invoice_number: the invoice, receipt, bill or order number.
+- Dates: convert to YYYY-MM-DD. If ambiguous like 04/05/2026, assume day/month/year unless the document is clearly American.
+- Numbers: plain numbers only, no currency symbols or thousands separators. "1,250.50" -> 1250.5. "Rs. 32,450/-" -> 32450.
+- total_amount is the final amount payable (Grand Total, Total, Net Payable, Amount Due).
+- tax_amount is the sum of all taxes (GST, sales tax, VAT, FED). subtotal is the amount before tax.
+- currency: infer from symbols and country. Rs, Rs., PKR or a Pakistani address -> PKR. $ -> USD unless another country is clear. AED, SAR, GBP, EUR, INR etc. as printed.
+- line_items: one entry per product or service row. For bank statements, one entry per transaction with description = "date narration" and amount = signed value (debits negative).
+- Text may be English, Urdu or mixed. Keep names in their original language.
+- confidence: your honest estimate that every field is correct."""
+
+TRANSCRIBE = """Transcribe ALL text in this document exactly as it appears, top to bottom, keeping each printed line on its own line
+and keeping columns of tables aligned with spaces. Include numbers, dates, totals, tax lines and footers. Output only the text."""
 
 
 class ExtractionError(Exception):
     pass
 
 
-async def extract(file_bytes: bytes, media_type: str) -> dict[str, Any]:
-    if media_type not in config.ALLOWED_TYPES:
-        raise ExtractionError(f"Unsupported file type: {media_type}")
+# ================================================================ entry point
+
+async def extract_pages(pages: list[tuple[bytes, str]], debug: bool = False) -> dict[str, Any]:
+    """pages: list of (file_bytes, media_type). Several images = pages of one document."""
+    if not pages:
+        raise ExtractionError("No file received.")
+    for _, mt in pages:
+        if mt not in config.ALLOWED_TYPES:
+            raise ExtractionError(f"Unsupported file type: {mt}")
     if config.AI_PROVIDER == "anthropic":
-        return await _extract_anthropic(file_bytes, media_type)
-    return await _extract_groq(file_bytes, media_type)
+        return await _extract_anthropic(pages)
+    return await _extract_groq(pages, debug)
 
 
-# ---------------------------------------------------------------- Groq (OpenAI-compatible)
+async def extract(file_bytes: bytes, media_type: str, debug: bool = False) -> dict[str, Any]:
+    return await extract_pages([(file_bytes, media_type)], debug)
 
-GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 
+# ================================================================ Groq
 
-async def _extract_groq(file_bytes: bytes, media_type: str) -> dict[str, Any]:
-    if not config.GROQ_API_KEY:
-        raise ExtractionError("AI service is not configured.")
+def _prepare_images(pages: list[tuple[bytes, str]]) -> tuple[list[str], str]:
     from . import files
 
-    content: list[dict[str, Any]] = []
     images: list[str] = []
-    note = ""
+    texts: list[str] = []
     try:
-        if media_type == "application/pdf":
-            text = files.pdf_text(file_bytes)
-            images = files.pdf_page_images(file_bytes, config.GROQ_MAX_IMAGES)
-            if text:
-                note = f"Text layer extracted from the PDF (use it together with the page images):\n\n{text[:60000]}"
-            if not text and not images:
-                raise ExtractionError("This PDF looks scanned. Please upload it as a JPG or PNG photo instead.")
-        else:
-            images = [files.image_to_jpeg_b64(file_bytes)]
-    except ExtractionError:
-        raise
+        for data, mt in pages:
+            if mt == "application/pdf":
+                t = files.pdf_text(data)
+                if t:
+                    texts.append(t)
+                images.extend(files.pdf_page_images(data, config.GROQ_MAX_IMAGES))
+            else:
+                images.append(files.image_to_jpeg_b64(data))
     except Exception:
+        log.exception("Could not open file")
         raise ExtractionError("Could not open this file. Is it damaged or password-protected?")
+    if not images and not texts:
+        raise ExtractionError("This PDF has no readable pages. Upload it as a photo instead.")
+    return images[: config.GROQ_MAX_IMAGES], "\n\n".join(texts)[:40000]
 
-    content.append({"type": "text", "text": "Extract all data from this document." + (f"\n\n{note}" if note else "")})
-    for b64 in images[: config.GROQ_MAX_IMAGES]:
-        content.append({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}})
 
-    payload = {
-        "model": config.GROQ_MODEL,
-        "temperature": 0,
-        "max_completion_tokens": 8000,
-        "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": content},
-        ],
-        "tools": [{
-            "type": "function",
-            "function": {
-                "name": "record_document",
-                "description": "Record the structured data extracted from the document.",
-                "parameters": INVOICE_SCHEMA,
-            },
-        }],
-        "tool_choice": {"type": "function", "function": {"name": "record_document"}},
+async def _groq(messages: list[dict], json_mode: bool, max_tokens: int = 4096) -> str:
+    if not config.GROQ_API_KEY:
+        raise ExtractionError("AI service is not configured.")
+    payload: dict[str, Any] = {
+        "model": config.GROQ_MODEL, "temperature": 0, "max_completion_tokens": max_tokens, "messages": messages,
     }
+    if json_mode:
+        payload["response_format"] = {"type": "json_object"}
+    if config.GROQ_REASONING_EFFORT:
+        payload["reasoning_effort"] = config.GROQ_REASONING_EFFORT
     headers = {"Authorization": f"Bearer {config.GROQ_API_KEY}", "Content-Type": "application/json"}
 
-    async with httpx.AsyncClient(timeout=120) as client:
-        resp = await client.post(GROQ_URL, json=payload, headers=headers)
-
-    if resp.status_code == 429:
-        raise ExtractionError("We're getting a lot of requests right now. Please try again in a minute.")
-    if resp.status_code != 200:
-        log.error("Groq error %s: %s", resp.status_code, resp.text[:800])
-        raise ExtractionError(f"AI service error ({resp.status_code}). Please try again.")
-
-    body = resp.json()
-    msg = (body.get("choices") or [{}])[0].get("message", {})
-    raw = None
-    for call in msg.get("tool_calls") or []:
-        if call.get("function", {}).get("name") == "record_document":
-            raw = _parse_json(call["function"].get("arguments"))
+    async with httpx.AsyncClient(timeout=90) as client:
+        for attempt in range(3):
+            resp = await client.post(GROQ_URL, json=payload, headers=headers)
+            if resp.status_code == 200:
+                msg = resp.json()["choices"][0]["message"]
+                return msg.get("content") or ""
+            body = resp.text[:800]
+            log.warning("Groq %s (attempt %s): %s", resp.status_code, attempt + 1, body)
+            if resp.status_code == 429:
+                raise ExtractionError("The AI is busy right now. Wait a minute and try again.")
+            if resp.status_code == 400 and "reasoning" in body and "reasoning_effort" in payload:
+                payload.pop("reasoning_effort")          # model does not accept it: retry without
+                continue
+            if resp.status_code == 400 and "failed_generation" in body:
+                try:                                      # JSON mode rejected its own output: salvage it
+                    gen = resp.json()["error"]["failed_generation"]
+                    if gen:
+                        return gen
+                except Exception:
+                    pass
+                payload.pop("response_format", None)
+                continue
+            if resp.status_code >= 500 and attempt < 2:
+                continue
             break
-    if raw is None:  # some models answer in plain JSON instead of a tool call
-        raw = _parse_json(msg.get("content"))
-    if not isinstance(raw, dict):
-        raise ExtractionError("Could not read this document. Try a clearer scan.")
+    raise ExtractionError(f"AI service error ({resp.status_code}). Please try again.")
 
+
+def _image_parts(images: list[str]) -> list[dict]:
+    return [{"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b}"}} for b in images]
+
+
+async def _extract_groq(pages: list[tuple[bytes, str]], debug: bool) -> dict[str, Any]:
+    images, pdf_text = _prepare_images(pages)
+    system = RULES.format(template=json.dumps(TEMPLATE, indent=1))
+
+    intro = "Extract the data from this document."
+    if len(images) > 1:
+        intro = f"These {len(images)} images are pages of ONE document. Extract the data from all pages together."
+    if pdf_text:
+        intro += f"\n\nThe PDF's own text layer is below; use it to read numbers exactly:\n<pdf_text>\n{pdf_text}\n</pdf_text>"
+
+    raw_content = await _groq(
+        [{"role": "system", "content": system},
+         {"role": "user", "content": [{"type": "text", "text": intro}, *_image_parts(images)]}],
+        json_mode=True,
+    )
+    raw = _parse_json(raw_content) or {}
     data = normalize(raw)
-    usage = body.get("usage", {})
-    data["_meta"] = {
-        "model": body.get("model"),
-        "input_tokens": usage.get("prompt_tokens"),
-        "output_tokens": usage.get("completion_tokens"),
-    }
+
+    # Second pass when key fields are missing: transcribe first, then structure the text.
+    transcript = ""
+    if images and _weak(data):
+        try:
+            transcript = await _groq(
+                [{"role": "user", "content": [{"type": "text", "text": TRANSCRIBE}, *_image_parts(images)]}],
+                json_mode=False, max_tokens=6000,
+            )
+            if transcript.strip():
+                raw2 = _parse_json(await _groq(
+                    [{"role": "system", "content": system},
+                     {"role": "user", "content": [
+                         {"type": "text", "text": f"Here is the exact text of the document:\n<document>\n{transcript[:30000]}\n</document>\n\nThe page images follow; use them to check the layout."},
+                         *_image_parts(images)]}],
+                    json_mode=True,
+                )) or {}
+                data = _merge(data, normalize(raw2))
+        except ExtractionError:
+            log.warning("Second pass failed; keeping first pass")
+
+    if not any(data.get(k) for k in ("vendor_name", "total_amount", "invoice_number", "line_items")):
+        raise ExtractionError("Couldn't read this document. Try a sharper, well-lit photo with the whole page in view.")
+
+    if debug:
+        data["_raw"] = {"first_pass": raw_content[:4000], "transcript": transcript[:4000]}
     return data
 
 
-def _parse_json(value: Any) -> Any:
+def _weak(d: dict[str, Any]) -> bool:
+    missing = sum(d.get(k) in (None, "", []) for k in ("vendor_name", "total_amount", "invoice_date"))
+    return missing >= 2 or (d.get("total_amount") is None and not d.get("line_items"))
+
+
+def _merge(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
+    """Prefer the second pass where the first was empty; keep the richer line items."""
+    out = dict(a)
+    for k, v in b.items():
+        if k in ("warnings", "confidence"):
+            continue
+        if out.get(k) in (None, "", []) and v not in (None, "", []):
+            out[k] = v
+    if len(b.get("line_items") or []) > len(a.get("line_items") or []):
+        out["line_items"] = b["line_items"]
+    out["confidence"] = max(a.get("confidence") or 0, b.get("confidence") or 0) or None
+    out["warnings"] = check(out)
+    return out
+
+
+def _parse_json(value: Any) -> dict | None:
     if isinstance(value, dict):
         return value
     if not value or not isinstance(value, str):
         return None
     s = re.sub(r"<think>.*?</think>", "", value, flags=re.S).strip()
-    m = re.search(r"\{.*\}", s, flags=re.S)
-    if not m:
+    s = re.sub(r"^```(?:json)?|```$", "", s.strip(), flags=re.M).strip()
+    start, end = s.find("{"), s.rfind("}")
+    if start < 0 or end <= start:
         return None
-    try:
-        return json.loads(m.group(0))
-    except json.JSONDecodeError:
-        return None
+    chunk = s[start:end + 1]
+    for candidate in (chunk, re.sub(r",\s*([}\]])", r"\1", chunk)):   # tolerate trailing commas
+        try:
+            obj = json.loads(candidate)
+            return obj if isinstance(obj, dict) else None
+        except json.JSONDecodeError:
+            continue
+    return None
 
 
-# ---------------------------------------------------------------- Anthropic
+# ================================================================ Anthropic (optional)
 
-async def _extract_anthropic(file_bytes: bytes, media_type: str) -> dict[str, Any]:
+_num = {"type": ["number", "null"]}
+_str = {"type": ["string", "null"]}
+ANTHROPIC_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "document_type": {"type": "string", "enum": list(DOC_TYPES)},
+        **{k: _str for k in ("vendor_name", "vendor_address", "vendor_tax_id", "customer_name", "invoice_number",
+                             "invoice_date", "due_date", "currency", "payment_method", "notes")},
+        **{k: _num for k in ("subtotal", "tax_amount", "discount", "total_amount")},
+        "line_items": {"type": "array", "items": {"type": "object", "properties": {
+            "description": _str, "quantity": _num, "unit_price": _num, "amount": _num}}},
+        "confidence": {"type": "number"},
+    },
+    "required": ["document_type", "vendor_name", "total_amount", "line_items", "confidence"],
+}
+
+
+async def _extract_anthropic(pages: list[tuple[bytes, str]]) -> dict[str, Any]:
     if not config.ANTHROPIC_API_KEY:
         raise ExtractionError("AI service is not configured.")
-    kind = config.ALLOWED_TYPES[media_type]
-    b64 = base64.standard_b64encode(file_bytes).decode()
-    file_block = {"type": kind, "source": {"type": "base64", "media_type": media_type, "data": b64}}
-
+    blocks = []
+    for data, mt in pages:
+        kind = config.ALLOWED_TYPES[mt]
+        blocks.append({"type": kind, "source": {"type": "base64", "media_type": mt,
+                                                "data": base64.standard_b64encode(data).decode()}})
     payload = {
-        "model": config.ANTHROPIC_MODEL,
-        "max_tokens": 8000,
-        "system": SYSTEM_PROMPT,
-        "tools": [{
-            "name": "record_document",
-            "description": "Record the structured data extracted from the document.",
-            "input_schema": INVOICE_SCHEMA,
-        }],
+        "model": config.ANTHROPIC_MODEL, "max_tokens": 8000,
+        "system": RULES.format(template=json.dumps(TEMPLATE)) + "\nRespond by calling the record_document tool.",
+        "tools": [{"name": "record_document", "description": "Record the extracted data.", "input_schema": ANTHROPIC_SCHEMA}],
         "tool_choice": {"type": "tool", "name": "record_document"},
-        "messages": [{
-            "role": "user",
-            "content": [file_block, {"type": "text", "text": "Extract all data from this document."}],
-        }],
+        "messages": [{"role": "user", "content": [*blocks, {"type": "text", "text": "Extract the data."}]}],
     }
-    headers = {
-        "x-api-key": config.ANTHROPIC_API_KEY,
-        "anthropic-version": "2023-06-01",
-        "content-type": "application/json",
-    }
-
+    headers = {"x-api-key": config.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json"}
     async with httpx.AsyncClient(timeout=120) as client:
         resp = await client.post(ANTHROPIC_URL, json=payload, headers=headers)
-
     if resp.status_code != 200:
         log.error("Anthropic error %s: %s", resp.status_code, resp.text[:800])
         raise ExtractionError(f"AI service error ({resp.status_code}). Please try again.")
-
-    body = resp.json()
-    for block in body.get("content", []):
-        if block.get("type") == "tool_use" and block.get("name") == "record_document":
-            data = normalize(block.get("input", {}))
-            usage = body.get("usage", {})
-            data["_meta"] = {
-                "model": body.get("model"),
-                "input_tokens": usage.get("input_tokens"),
-                "output_tokens": usage.get("output_tokens"),
-            }
-            return data
-    raise ExtractionError("Could not read this document. Try a clearer scan.")
+    for block in resp.json().get("content", []):
+        if block.get("type") == "tool_use":
+            return normalize(block.get("input", {}))
+    raise ExtractionError("Couldn't read this document. Try a clearer scan.")
 
 
-# ---------------------------------------------------------------- cleaning
+# ================================================================ cleaning
+
+def _key(k: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", str(k).lower())
+
+
+ALIASES = {
+    "vendor_name": ["vendorname", "vendor", "seller", "sellername", "merchant", "merchantname", "supplier",
+                    "suppliername", "store", "storename", "company", "companyname", "businessname", "issuer", "from", "shop"],
+    "vendor_address": ["vendoraddress", "address", "selleraddress", "merchantaddress", "supplieraddress", "storeaddress"],
+    "vendor_tax_id": ["vendortaxid", "taxid", "ntn", "ntnno", "strn", "vatno", "vatnumber", "gstno",
+                      "gstin", "taxnumber", "taxregistrationnumber", "trn", "ein", "sellertaxid", "suppliertaxid"],
+    "customer_name": ["customername", "customer", "billto", "buyer", "buyername", "client", "clientname", "soldto"],
+    "invoice_number": ["invoicenumber", "invoiceno", "invoice", "invoiceid", "receiptnumber", "receiptno", "billno",
+                       "billnumber", "orderno", "ordernumber", "documentnumber", "number", "refno", "reference"],
+    "invoice_date": ["invoicedate", "date", "issuedate", "receiptdate", "billdate", "transactiondate", "documentdate", "dated"],
+    "due_date": ["duedate", "paymentdue", "paymentduedate", "dueby"],
+    "currency": ["currency", "currencycode"],
+    "subtotal": ["subtotal", "subtotalamount", "nettotal", "netamount", "totalbeforetax", "amountbeforetax", "grossamount"],
+    "tax_amount": ["taxamount", "tax", "totaltax", "gstamount", "vatamount", "salestax", "salestaxamount", "taxes",
+                   "gst", "vat", "fed"],
+    "discount": ["discount", "discountamount", "totaldiscount"],
+    "total_amount": ["totalamount", "total", "grandtotal", "amountdue", "totaldue", "balancedue", "netpayable",
+                     "amountpayable", "totalpayable", "finaltotal", "totalinclusive"],
+    "payment_method": ["paymentmethod", "payment", "paymentmode", "paidby", "paymenttype", "tender"],
+    "line_items": ["lineitems", "items", "products", "lines", "transactions", "entries", "itemlist", "details"],
+    "notes": ["notes", "remarks", "comments", "memo"],
+    "document_type": ["documenttype", "type", "doctype", "kind"],
+    "confidence": ["confidence", "confidencescore"],
+}
+ITEM_ALIASES = {
+    "description": ["description", "item", "itemname", "name", "product", "productname", "details", "particulars",
+                    "narration", "service", "title", "desc"],
+    "quantity": ["quantity", "qty", "units", "count", "pcs"],
+    "unit_price": ["unitprice", "price", "rate", "unitcost", "priceperunit", "unitrate"],
+    "amount": ["amount", "total", "linetotal", "value", "subtotal", "lineamount", "totalprice", "net"],
+}
+_LOOKUP = {a: f for f, names in ALIASES.items() for a in names}
+_ITEM_LOOKUP = {a: f for f, names in ITEM_ALIASES.items() for a in names}
+
+
+def _flatten(raw: dict[str, Any]) -> dict[str, Any]:
+    """{'vendor': {'name': x, 'address': y}, 'totals': {'total': z}} -> vendorname, vendoraddress, total ..."""
+    flat: dict[str, Any] = {}
+    for k, v in raw.items():
+        kk = _key(k)
+        if isinstance(v, dict):
+            for k2, v2 in v.items():
+                flat.setdefault(kk + _key(k2), v2)
+            for k2, v2 in v.items():
+                flat.setdefault(_key(k2), v2)
+            if kk in _LOOKUP and _LOOKUP[kk] == "vendor_name" and "name" in {_key(x) for x in v}:
+                continue
+        else:
+            flat[kk] = v
+    return flat
+
+
+def _remap(raw: dict[str, Any]) -> dict[str, Any]:
+    flat = _flatten(raw) if isinstance(raw, dict) else {}
+    out: dict[str, Any] = {}
+    # exact field names win, then aliases in priority order
+    for field, names in ALIASES.items():
+        for name in names:
+            if name in flat and flat[name] not in (None, "", [], {}):
+                val = flat[name]
+                if isinstance(val, dict) and field != "line_items":
+                    continue
+                out[field] = val
+                break
+    return out
+
 
 def _to_num(v: Any) -> float | None:
-    if v is None or v == "":
+    if v is None or v == "" or isinstance(v, bool):
         return None
     if isinstance(v, (int, float)):
         return round(float(v), 4)
-    s = re.sub(r"[^\d.\-]", "", str(v).replace(",", ""))
+    s = str(v).strip()
+    neg = s.startswith("(") and s.endswith(")") or s.startswith("-") or s.endswith("-") and not s.endswith("/-")
+    s = s.replace("/-", "")
+    m = re.search(r"\d[\d.,]*", s)
+    if not m:
+        return None
+    s = m.group(0).rstrip(".,")
+    if "," in s and "." in s and s.rfind(",") > s.rfind("."):     # 1.234,56
+        s = s.replace(".", "").replace(",", ".")
+    else:
+        s = s.replace(",", "")
+    if s.count(".") > 1:
+        s = s.replace(".", "", s.count(".") - 1)
     try:
-        return round(float(s), 4) if s not in ("", "-", ".") else None
+        n = round(float(s), 4)
     except ValueError:
         return None
+    return -n if neg else n
+
+
+_MONTHS = {m: i for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
 
 
 def _to_date(v: Any) -> str | None:
     if not v:
         return None
-    s = str(v).strip()[:10]
+    s = str(v).strip()
     try:
-        return date.fromisoformat(s).isoformat()
+        return date.fromisoformat(s[:10]).isoformat()
+    except ValueError:
+        pass
+    m = re.match(r"^(\d{4})[/.\-](\d{1,2})[/.\-](\d{1,2})", s)
+    if m:
+        y, mo, d = map(int, m.groups())
+        return _safe_date(y, mo, d)
+    m = re.match(r"^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})", s)
+    if m:
+        a, b, y = map(int, m.groups())
+        y = y + 2000 if y < 100 else y
+        day, mon = (a, b) if a > 12 or b <= 12 else (b, a)     # day-first unless impossible
+        return _safe_date(y, mon, day)
+    m = re.match(r"^(\d{1,2})(?:st|nd|rd|th)?[\s\-]+([A-Za-z]{3,})[\s,\-]+(\d{2,4})", s)     # 14 Nov 2026
+    if m and m.group(2)[:3].lower() in _MONTHS:
+        y = int(m.group(3)); y = y + 2000 if y < 100 else y
+        return _safe_date(y, _MONTHS[m.group(2)[:3].lower()], int(m.group(1)))
+    m = re.match(r"^([A-Za-z]{3,})[\s\-]+(\d{1,2})(?:st|nd|rd|th)?,?[\s\-]+(\d{2,4})", s)     # Nov 14, 2026
+    if m and m.group(1)[:3].lower() in _MONTHS:
+        y = int(m.group(3)); y = y + 2000 if y < 100 else y
+        return _safe_date(y, _MONTHS[m.group(1)[:3].lower()], int(m.group(2)))
+    return None
+
+
+def _safe_date(y: int, m: int, d: int) -> str | None:
+    try:
+        return datetime(y, m, d).date().isoformat()
     except ValueError:
         return None
 
 
 def _to_str(v: Any) -> str | None:
-    if v is None:
+    if v is None or isinstance(v, (dict, list)):
         return None
     s = str(v).strip()
-    return s or None
+    return None if s.lower() in ("", "null", "none", "n/a", "na", "-") else s
+
+
+_CURRENCY = {"rs": "PKR", "rs.": "PKR", "rupees": "PKR", "pkr": "PKR", "$": "USD", "us$": "USD", "usd": "USD",
+             "€": "EUR", "£": "GBP", "aed": "AED", "dhs": "AED", "sar": "SAR", "inr": "INR", "₹": "INR"}
+
+
+def _to_currency(v: Any) -> str | None:
+    s = _to_str(v)
+    if not s:
+        return None
+    low = s.lower()
+    if low in _CURRENCY:
+        return _CURRENCY[low]
+    letters = re.sub(r"[^A-Za-z]", "", s).upper()
+    return letters[:3] if len(letters) >= 3 else None
+
+
+def _doc_type(v: Any) -> str:
+    s = _key(v or "")
+    if "statement" in s or "bank" in s:
+        return "bank_statement"
+    if "credit" in s:
+        return "credit_note"
+    if "receipt" in s or "bill" in s:
+        return "receipt"
+    if "invoice" in s:
+        return "invoice"
+    return "other"
 
 
 def normalize(raw: dict[str, Any]) -> dict[str, Any]:
-    out: dict[str, Any] = {}
-    out["document_type"] = raw.get("document_type") or "other"
-    for f in ("vendor_name", "vendor_address", "vendor_tax_id", "customer_name",
-              "invoice_number", "payment_method", "notes"):
-        out[f] = _to_str(raw.get(f))
-    cur = _to_str(raw.get("currency"))
-    out["currency"] = cur.upper()[:3] if cur else None
+    r = _remap(raw or {})
+    out: dict[str, Any] = {"document_type": _doc_type(r.get("document_type"))}
+    for f in ("vendor_name", "vendor_address", "vendor_tax_id", "customer_name", "invoice_number", "payment_method", "notes"):
+        out[f] = _to_str(r.get(f))
+    out["currency"] = _to_currency(r.get("currency"))
     for f in ("invoice_date", "due_date"):
-        out[f] = _to_date(raw.get(f))
+        out[f] = _to_date(r.get(f))
     for f in ("subtotal", "tax_amount", "discount", "total_amount"):
-        out[f] = _to_num(raw.get(f))
+        out[f] = _to_num(r.get(f))
+    if out["discount"] is not None:
+        out["discount"] = abs(out["discount"])
 
     items = []
-    for it in raw.get("line_items") or []:
+    raw_items = r.get("line_items") or []
+    if isinstance(raw_items, dict):
+        raw_items = list(raw_items.values())
+    for it in raw_items if isinstance(raw_items, list) else []:
+        if isinstance(it, str):
+            items.append({"description": it.strip(), "quantity": None, "unit_price": None, "amount": None})
+            continue
         if not isinstance(it, dict):
             continue
-        items.append({
-            "description": _to_str(it.get("description")),
-            "quantity": _to_num(it.get("quantity")),
-            "unit_price": _to_num(it.get("unit_price")),
-            "amount": _to_num(it.get("amount")),
-        })
+        m: dict[str, Any] = {}
+        for k, v in it.items():
+            f = _ITEM_LOOKUP.get(_key(k))
+            if f and f not in m:
+                m[f] = v
+        row = {"description": _to_str(m.get("description")), "quantity": _to_num(m.get("quantity")),
+               "unit_price": _to_num(m.get("unit_price")), "amount": _to_num(m.get("amount"))}
+        if row["amount"] is None and row["quantity"] is not None and row["unit_price"] is not None:
+            row["amount"] = round(row["quantity"] * row["unit_price"], 2)
+        if row["description"] or row["amount"] is not None:
+            items.append(row)
     out["line_items"] = items
 
-    conf = _to_num(raw.get("confidence"))
+    # Fill obvious gaps from arithmetic.
+    if out["subtotal"] is None and items and out["document_type"] != "bank_statement":
+        amounts = [i["amount"] for i in items if i["amount"] is not None]
+        if amounts and len(amounts) == len(items):
+            out["subtotal"] = round(sum(amounts), 2)
+    if out["total_amount"] is None and out["subtotal"] is not None and out["tax_amount"] is not None:
+        out["total_amount"] = round(out["subtotal"] + out["tax_amount"] - (out["discount"] or 0), 2)
+
+    conf = _to_num(r.get("confidence"))
+    if conf is not None and conf > 10:      # given as a percentage
+        conf = conf / 100
     out["confidence"] = max(0.0, min(1.0, conf)) if conf is not None else None
     out["warnings"] = check(out)
     return out
@@ -303,12 +518,14 @@ def normalize(raw: dict[str, Any]) -> dict[str, Any]:
 def check(d: dict[str, Any]) -> list[str]:
     """Cheap arithmetic sanity checks so users know what to double-check."""
     w: list[str] = []
-    tol = lambda x: max(0.02, abs(x) * 0.005)  # noqa: E731
+    tol = lambda x: max(1.0, abs(x) * 0.005)  # noqa: E731
 
     if d.get("total_amount") is None:
         w.append("Total amount not found.")
     if not d.get("invoice_date"):
         w.append("Date not found.")
+    if not d.get("vendor_name"):
+        w.append("Vendor not found.")
 
     if d.get("document_type") != "bank_statement":
         amounts = [i["amount"] for i in d.get("line_items", []) if i.get("amount") is not None]
@@ -319,14 +536,12 @@ def check(d: dict[str, Any]) -> list[str]:
         if d.get("subtotal") is not None and d.get("total_amount") is not None:
             expected = d["subtotal"] + (d.get("tax_amount") or 0) - (d.get("discount") or 0)
             if abs(expected - d["total_amount"]) > tol(d["total_amount"]):
-                w.append(
-                    f"Subtotal + tax - discount = {expected:,.2f} but total is {d['total_amount']:,.2f}."
-                )
+                w.append(f"Subtotal + tax - discount = {expected:,.2f} but total is {d['total_amount']:,.2f}.")
         for i, it in enumerate(d.get("line_items", []), 1):
             q, p, a = it.get("quantity"), it.get("unit_price"), it.get("amount")
             if None not in (q, p, a) and abs(q * p - a) > tol(a):
                 w.append(f"Line {i}: quantity x unit price does not match amount.")
 
-    if (d.get("confidence") or 1) < 0.7:
+    if d.get("confidence") is not None and d["confidence"] < 0.7:
         w.append("Low confidence: please review this document carefully.")
     return w

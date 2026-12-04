@@ -15,6 +15,8 @@ AI_PROVIDER = _env("AI_PROVIDER", "groq").lower()
 GROQ_API_KEY = _env("GROQ_API_KEY")
 GROQ_MODEL = _env("GROQ_MODEL", "qwen/qwen3.8-27b")   # must be a Groq vision model
 GROQ_MAX_IMAGES = int(_env("GROQ_MAX_IMAGES", "3"))
+# "none" = instruct mode (fast, follows the JSON template). "low"/"medium" = think first.
+GROQ_REASONING_EFFORT = _env("GROQ_REASONING_EFFORT", "none")
 
 ANTHROPIC_API_KEY = _env("ANTHROPIC_API_KEY")
 ANTHROPIC_MODEL = _env("ANTHROPIC_MODEL", "claude-haiku-5-5")

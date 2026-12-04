@@ -100,37 +100,51 @@ def _safe_name(name: str | None) -> str:
 
 
 @app.post("/api/extract")
-async def extract(request: Request, file: UploadFile = File(...)):
-    media_type = (file.content_type or "").lower()
-    if media_type == "image/jpg":
-        media_type = "image/jpeg"
-    if media_type not in config.ALLOWED_TYPES:
-        raise HTTPException(415, "Upload a PDF, JPG, PNG or WEBP file. iPhone HEIC photos: export as JPG first.")
-
-    data = await file.read(config.MAX_FILE_MB * 1024 * 1024 + 1)
-    if len(data) > config.MAX_FILE_MB * 1024 * 1024:
-        raise HTTPException(413, f"This file is larger than {config.MAX_FILE_MB} MB.")
-    if not data:
-        raise HTTPException(400, "This file is empty.")
+async def extract(request: Request, file: list[UploadFile] = File(...), debug: bool = False):
+    """One document. Several files in one request = pages of the same document (e.g. a live scan)."""
+    if len(file) > config.GROQ_MAX_IMAGES:
+        raise HTTPException(400, f"Up to {config.GROQ_MAX_IMAGES} pages per document.")
+    pages: list[tuple[bytes, str]] = []
+    total = 0
+    for f in file:
+        media_type = (f.content_type or "").lower()
+        if media_type == "image/jpg":
+            media_type = "image/jpeg"
+        if media_type not in config.ALLOWED_TYPES:
+            raise HTTPException(415, "Upload a PDF, JPG, PNG or WEBP file. iPhone HEIC photos: export as JPG first.")
+        data = await f.read(config.MAX_FILE_MB * 1024 * 1024 + 1)
+        total += len(data)
+        if total > config.MAX_FILE_MB * 1024 * 1024:
+            raise HTTPException(413, f"This upload is larger than {config.MAX_FILE_MB} MB.")
+        if not data:
+            raise HTTPException(400, "This file is empty.")
+        pages.append((data, media_type))
 
     _check_limit(_client_ip(request))
 
     try:
-        result = await extractor.extract(data, media_type)
+        result = await extractor.extract_pages(pages, debug=debug)
     except extractor.ExtractionError as e:
         raise HTTPException(422, str(e))
     except httpx.HTTPError:
+        log.exception("AI request failed")
         raise HTTPException(504, "The AI service took too long. Try again.")
 
-    result.pop("_meta", None)
-    # The file is never stored. The result goes back to the browser, which keeps it.
-    return {
+    raw = result.pop("_raw", None)
+    name = _safe_name(file[0].filename)
+    if len(file) > 1:
+        name = f"{name} (+{len(file) - 1} pages)"
+    # Files are never stored. The result goes back to the browser, which keeps it.
+    out = {
         "id": str(uuid.uuid4()),
-        "filename": _safe_name(file.filename),
+        "filename": name,
         "created_at": datetime.now(timezone.utc).isoformat(),
         "status": "needs_review" if result.get("warnings") else "ready",
         **{k: result.get(k) for k in DATA_FIELDS},
     }
+    if debug and raw:
+        out["_raw"] = raw
+    return out
 
 
 class Doc(BaseModel):

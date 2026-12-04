@@ -45,8 +45,33 @@ def test_checks_flag_bad_math():
 
 def test_bad_dates_and_missing_total():
     d = normalize({"document_type": "receipt", "invoice_date": "14/11/2026", "line_items": []})
-    assert d["invoice_date"] is None
+    assert d["invoice_date"] == "2026-11-14"
+    assert normalize({"invoice_date": "Nov 3, 2026"})["invoice_date"] == "2026-11-03"
+    assert normalize({"invoice_date": "31-12-26"})["invoice_date"] == "2026-12-31"
+    assert normalize({"invoice_date": "garbage"})["invoice_date"] is None
     assert "Total amount not found." in d["warnings"]
+
+
+def test_aliases_and_nesting():
+    d = normalize({
+        "type": "Tax Invoice", "vendor": {"name": "Al-Noor Traders", "ntn": "4417026-3"},
+        "invoice_no": "INV-2041", "date": "14/11/2026", "currency": "Rs.",
+        "items": [{"item": "A4 Paper", "qty": "20", "rate": "900", "total": "18,000"},
+                  {"name": "Toner", "qty": 2, "price": "4,750"}],
+        "totals": {"sub_total": "27,500", "gst": "4,950", "grand_total": "Rs. 32,450/-"},
+    })
+    assert d["vendor_name"] == "Al-Noor Traders" and d["vendor_tax_id"] == "4417026-3"
+    assert d["invoice_number"] == "INV-2041" and d["invoice_date"] == "2026-11-14"
+    assert d["currency"] == "PKR" and d["document_type"] == "invoice"
+    assert d["subtotal"] == 27500 and d["tax_amount"] == 4950 and d["total_amount"] == 32450
+    assert d["line_items"][1]["amount"] == 9500
+    assert d["warnings"] == [], d["warnings"]
+
+
+def test_parse_json_variants():
+    from app.extractor import _parse_json
+    assert _parse_json('```json\n{"a": 1,}\n```') == {"a": 1}
+    assert _parse_json("no json here") is None
 
 
 def test_excel_export():

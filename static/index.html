@@ -29,6 +29,9 @@
     <symbol id="i-stack" viewBox="0 0 24 24"><path d="M12 3l9 4.5-9 4.5-9-4.5zM3 12l9 4.5 9-4.5M3 16.5L12 21l9-4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
     <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 10v4.5M12 17.5h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
     <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M14 7l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.8l1.4-2h4.6l1.4 2h1.8A2.5 2.5 0 0 1 20 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12.8" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+    <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M4 12h16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+    <symbol id="i-torch" viewBox="0 0 24 24"><path d="M13 3L5 13.5h6L10 21l8-10.5h-6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   </defs>
 </svg>
@@ -52,14 +55,14 @@
   <section class="hero">
     <div class="wrap hero-grid">
       <div>
-        <span class="pill"><span class="dot"></span>AI document extraction, free to use</span>
+        <span class="pill"><span class="dot"></span>Upload or scan live with your camera</span>
         <h1>Paperwork in.<span class="grad-text">Clean Excel out.</span></h1>
         <p class="hero-sub">Upload invoices, receipts or bank statements as PDF or photo. ReXtra pulls out the vendor, dates, tax, totals and every line item, checks the math, and builds your spreadsheet.</p>
         <div class="hero-cta">
           <label class="btn btn-glow" for="file">
             <svg width="20" height="20"><use href="#i-upload"/></svg>Upload documents
           </label>
-          <a class="btn btn-ghost" href="#how"><span class="play"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M2.5 1.5l6 3.5-6 3.5z" fill="currentColor"/></svg></span>See how it works</a>
+          <button class="btn btn-ghost js-scan" type="button"><svg width="20" height="20"><use href="#i-scan"/></svg>Scan with camera</button>
         </div>
         <ul class="assure">
           <li><svg width="18" height="18"><use href="#i-lock"/></svg>No sign-up</li>
@@ -89,7 +92,7 @@
             </div>
             <div class="bar" style="width:38%;margin-left:auto"></div>
             <div class="tot"><span>Total</span><b>Rs 32,450</b></div>
-            <div class="scan"></div>
+            <div class="scanbeam"></div>
           </div>
 
           <div class="beam"></div>
@@ -114,7 +117,7 @@
         <div><span class="ico"><svg width="22" height="22"><use href="#i-shield"/></svg></span><p><b>Private by design</b><span>Read, then discarded</span></p></div>
         <div><span class="ico"><svg width="22" height="22"><use href="#i-calc"/></svg></span><p><b>Math-checked</b><span>Totals cross-verified</span></p></div>
         <div><span class="ico"><svg width="22" height="22"><use href="#i-sheet"/></svg></span><p><b>Excel-ready</b><span>Real dates and numbers</span></p></div>
-        <div><span class="ico"><svg width="22" height="22"><use href="#i-stack"/></svg></span><p><b>Bulk upload</b><span>Many files at once</span></p></div>
+        <div><span class="ico"><svg width="22" height="22"><use href="#i-scan"/></svg></span><p><b>Live scan</b><span>Auto-capture from camera</span></p></div>
       </div>
     </div>
   </section>
@@ -135,6 +138,11 @@
           </span>
           <input type="file" id="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,application/pdf,image/*" hidden>
         </label>
+
+        <div class="ws-scan-row">
+          <span>No file? Point your camera at the paper.</span>
+          <button class="btn btn-ghost btn-sm js-scan" type="button"><svg width="18" height="18"><use href="#i-camera"/></svg>Scan with camera</button>
+        </div>
 
         <div class="ws-head">
           <div><h3>My documents</h3><p>Click a row to review or edit it.</p></div>
@@ -172,7 +180,7 @@
       <div class="steps">
         <div class="step glass">
           <span class="ico lg"><svg width="28" height="28"><use href="#i-upload"/></svg></span>
-          <div><h3><span class="n">1</span>Upload</h3><p>Drag in PDFs, scans or phone photos. Add as many as you like.</p></div>
+          <div><h3><span class="n">1</span>Upload or scan</h3><p>Drag in PDFs and photos, or scan paper live with your phone or laptop camera.</p></div>
         </div>
         <svg class="arrow" width="26" height="26"><use href="#i-arrow"/></svg>
         <div class="step glass">
@@ -200,7 +208,7 @@
         <div class="feature glass"><span class="ico"><svg width="22" height="22"><use href="#i-globe"/></svg></span><div><h3>Multi-currency</h3><p>PKR, USD, AED, GBP, EUR and more, detected from the document.</p></div></div>
         <div class="feature glass"><span class="ico"><svg width="22" height="22"><use href="#i-sheet"/></svg></span><div><h3>Excel-ready</h3><p>A summary sheet and a line-items sheet with filters and frozen headers.</p></div></div>
         <div class="feature glass"><span class="ico"><svg width="22" height="22"><use href="#i-lock"/></svg></span><div><h3>Private by design</h3><p>No account, no file storage. Your results live only in your browser.</p></div></div>
-        <div class="feature glass"><span class="ico"><svg width="22" height="22"><use href="#i-stack"/></svg></span><div><h3>Bulk upload</h3><p>Drop a whole month of receipts and export them in one go.</p></div></div>
+        <div class="feature glass"><span class="ico"><svg width="22" height="22"><use href="#i-scan"/></svg></span><div><h3>Live camera scan</h3><p>Hold a receipt up to your camera. It captures automatically when the picture is sharp, then crops and cleans it.</p></div></div>
       </div>
     </div>
   </section>
@@ -242,6 +250,7 @@
         <details><summary>Do you keep my files?</summary><p>No. Each file is sent to the AI for reading and then discarded. Nothing is saved on our servers, not even the extracted numbers.</p></details>
         <details><summary>How accurate is it?</summary><p>Very accurate on clear, printed documents. Every result is checked for math errors, so the mistakes it does make are usually highlighted before you export.</p></details>
         <details><summary>Which files work?</summary><p>PDF, JPG, PNG and WEBP. PDFs can be up to <span data-max-mb>4</span> MB, and large phone photos are shrunk automatically before upload. iPhone HEIC photos need to be exported as JPG first.</p></details>
+        <details><summary>How does live scan work?</summary><p>Tap "Scan with camera" and allow camera access. Hold the document inside the frame: when it's sharp and steady, ReXtra captures it automatically, crops it to the frame and brightens the paper. Add up to 3 pages for one document, then tap Done.</p></details>
         <details><summary>Does it read Urdu or handwriting?</summary><p>Printed Urdu and mixed English-Urdu documents work well. Neat handwriting usually works; anything unclear is flagged for review.</p></details>
         <details><summary>Is there a limit?</summary><p>To keep it free for everyone, each visitor can process up to <span data-daily>25</span> documents a day.</p></details>
       </div>
@@ -314,6 +323,36 @@
   </div>
 </aside>
 
+<div class="scan hidden" id="scan" role="dialog" aria-modal="true" aria-label="Scan a document with your camera">
+  <div class="scan-top">
+    <button class="scan-icon" id="scan-close" type="button" aria-label="Close scanner">✕</button>
+    <div class="scan-title"><b>Live scan</b><span id="scan-count">0 / 3 pages</span></div>
+    <button class="scan-icon hidden" id="scan-torch" type="button" aria-label="Toggle light"><svg width="20" height="20"><use href="#i-torch"/></svg></button>
+  </div>
+  <div class="scan-stage" id="scan-stage">
+    <video id="scan-video" playsinline muted autoplay></video>
+    <div class="scan-frame" id="scan-frame"><i></i><i></i><i></i><i></i><span class="scan-line"></span></div>
+    <div class="scan-hint" id="scan-hint" role="status" aria-live="polite"></div>
+    <div class="scan-flash" id="scan-flash"></div>
+  </div>
+  <div class="scan-fallback hidden" id="scan-fallback">
+    <span class="ico lg"><svg width="28" height="28"><use href="#i-camera"/></svg></span>
+    <p id="scan-fallback-msg"></p>
+    <label class="btn btn-glow" for="scan-photo-input"><svg width="20" height="20"><use href="#i-camera"/></svg>Take or choose a photo</label>
+    <input type="file" id="scan-photo-input" accept="image/*" capture="environment" multiple hidden>
+  </div>
+  <div class="scan-bottom">
+    <div class="scan-pages" id="scan-pages"></div>
+    <div class="scan-controls">
+      <label class="scan-toggle"><input type="checkbox" id="scan-auto" checked>Auto-capture</label>
+      <button class="shutter" id="scan-shutter" type="button" aria-label="Capture this page"></button>
+      <label class="scan-toggle"><input type="checkbox" id="scan-enhance" checked>Enhance</label>
+    </div>
+    <button class="btn btn-glow scan-done" id="scan-done" type="button" disabled>Done</button>
+  </div>
+</div>
+
+<script src="/static/js/scan.js"></script>
 <script src="/static/js/app.js"></script>
 </body>
 </html>

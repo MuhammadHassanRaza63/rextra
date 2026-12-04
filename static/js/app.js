@@ -79,19 +79,23 @@ function setupUpload() {
     if (e.dataTransfer.files.length) enqueue([...e.dataTransfer.files]);
   });
   $("closing-cta").addEventListener("click", e => { e.preventDefault(); input.click(); });
+  document.querySelectorAll(".js-scan").forEach(b => b.addEventListener("click", () => {
+    window.ReXtraScanner.open(files => enqueue(files, files.length > 1 && files.every(f => f.name.startsWith("scan-"))));
+  }));
 }
 
 let running = 0;
 const CONCURRENCY = 2;
 
-function enqueue(files) {
+// Each file is its own document, unless asPages: then all files are pages of ONE document (live scan).
+function enqueue(files, asPages = false) {
   if (!files.length) return;
   notice("");
-  for (const f of files) {
-    const item = { tmp: crypto.randomUUID(), filename: f.name, status: "working", file: f };
-    if (!f.type.startsWith("image/") && f.size > state.cfg.max_file_mb * 1024 * 1024) {
-      item.status = "error"; item.error = `Larger than ${state.cfg.max_file_mb} MB`;
-    }
+  const groups = asPages ? [files] : files.map(f => [f]);
+  for (const g of groups) {
+    const item = { tmp: crypto.randomUUID(), filename: g[0].name + (g.length > 1 ? ` (+${g.length - 1} pages)` : ""), status: "working", files: g };
+    const pdf = g.find(f => !f.type.startsWith("image/") && f.size > state.cfg.max_file_mb * 1024 * 1024);
+    if (pdf) { item.status = "error"; item.error = `Larger than ${state.cfg.max_file_mb} MB`; }
     state.pending.unshift(item);
   }
   render();
@@ -124,9 +128,14 @@ async function shrinkImage(file) {
 
 async function upload(item) {
   try {
-    const file = await shrinkImage(item.file);
-    if (file.size > state.cfg.max_file_mb * 1024 * 1024) throw new Error(`Larger than ${state.cfg.max_file_mb} MB`);
-    const fd = new FormData(); fd.append("file", file, file.name);
+    const fd = new FormData();
+    let size = 0;
+    for (const f of item.files) {
+      const file = await shrinkImage(f);
+      size += file.size;
+      fd.append("file", file, file.name);
+    }
+    if (size > state.cfg.max_file_mb * 1024 * 1024) throw new Error(`Larger than ${state.cfg.max_file_mb} MB`);
     const doc = await post("/api/extract", fd);
     doc.filename = item.filename;
     state.pending = state.pending.filter(p => p !== item);

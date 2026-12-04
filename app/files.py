@@ -20,10 +20,14 @@ def image_to_jpeg_b64(data: bytes) -> str:
     img = ImageOps.exif_transpose(img)
     if img.mode not in ("RGB", "L"):
         img = img.convert("RGB")
-    quality = 85
+    # Small or low-res photos: upscale so small print stays legible to the model.
+    if max(img.size) < 1200:
+        f = 1200 / max(img.size)
+        img = img.resize((round(img.width * f), round(img.height * f)), Image.LANCZOS)
+    quality = 88
     while True:
         im = img.copy()
-        im.thumbnail((MAX_SIDE, MAX_SIDE))
+        im.thumbnail((MAX_SIDE, MAX_SIDE), Image.LANCZOS)
         buf = BytesIO()
         im.save(buf, "JPEG", quality=quality, optimize=True)
         b64 = base64.standard_b64encode(buf.getvalue()).decode()
