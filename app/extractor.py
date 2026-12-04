@@ -211,13 +211,14 @@ async def _extract_groq(pages: list[tuple[bytes, str]], debug: bool) -> dict[str
     big = max(data["tables"], key=lambda t: len(t["rows"]), default=None)
     if big and len(images) == 1 and not pdf_text and (len(big["rows"]) >= 10 or data["document_type"] == "table"):
         try:
-            better = await _reread_table_in_strips(pages[0][0], big["columns"], len(big["rows"]))
+            better, n = await _reread_table_in_strips(pages[0][0], big["columns"], len(big["rows"]))
+            strip_info = f"strips read {n} rows, first pass {len(big['rows'])}, used: {better is not None}"
             if better is not None:
-                strip_info = f"strips: {len(better)} rows vs first pass {len(big['rows'])}"
                 big["rows"] = better
                 data["tables"] = [finalize_table(t) for t in data["tables"]]
                 data["warnings"] = check(data)
-        except ExtractionError as e:
+        except Exception as e:                       # never lose the first pass because of the second
+            strip_info = f"strips failed: {e}"
             log.warning("Strip pass failed: %s", e)
 
     # Second pass when key fields are missing: transcribe first, then structure the text.
@@ -258,7 +259,7 @@ Return ONLY a JSON object: {{"rows": [["cell", "cell", ...], ...]}}
 - Do not include the header row. Do not skip, merge, reorder or invent rows."""
 
 
-async def _reread_table_in_strips(image_bytes: bytes, columns: list[str], first_count: int) -> list[list] | None:
+async def _reread_table_in_strips(image_bytes: bytes, columns: list[str], first_count: int) -> tuple[list[list] | None, int]:
     from . import files
     strips = files.image_strips(image_bytes, n=3, overlap=0.07)
     content = await _groq(
@@ -270,14 +271,16 @@ async def _reread_table_in_strips(image_bytes: bytes, columns: list[str], first_
     obj = _parse_json(content) or {}
     rows = obj.get("rows") if isinstance(obj, dict) else None
     if not isinstance(rows, list):
-        return None
+        return None, 0
     rows = [r for r in rows if isinstance(r, list)]
     norm = lambda r: [str(c).strip().lower() for c in r]  # noqa: E731
     if rows and norm(rows[0]) == norm(columns):
         rows = rows[1:]                                   # model repeated the header
-    rows = _dedupe_rows(rows)
+    rows = [[_cell_text(c) for c in r] for r in _dedupe_rows(rows)]
+    width = len(columns)
+    rows = [(r + [""] * width)[:width] for r in rows if any(str(c).strip() for c in r)]
     # Trust the strips read unless it clearly lost rows.
-    return rows if len(rows) >= max(1, int(first_count * 0.9)) else None
+    return (rows if len(rows) >= max(1, int(first_count * 0.9)) else None), len(rows)
 
 
 def _dedupe_rows(rows: list[list]) -> list[list]:
