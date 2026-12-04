@@ -322,7 +322,8 @@ function closeDrawer() {
 
 function fill(doc) {
   state.current = doc;
-  $("d-title").textContent = doc.vendor_name || doc.filename;
+  const mainTable = (doc.tables || [])[0];
+  $("d-title").textContent = doc.vendor_name || mainTable?.title || doc.filename;
   const conf = doc.confidence != null && doc.status !== "reviewed" ? `, ${Math.round(doc.confidence * 100)}% confident` : "";
   $("d-sub").textContent = `${doc.filename}${conf}`;
   const w = doc.warnings || [];
