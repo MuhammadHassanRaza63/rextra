@@ -63,7 +63,7 @@ Rules:
 - total_amount is the final amount payable (Grand Total, Total, Net Payable, Amount Due).
 - tax_amount is the sum of all taxes (GST, sales tax, VAT, FED). subtotal is the amount before tax.
 - currency: infer from symbols and country. Rs, Rs., PKR or a Pakistani address -> PKR. $ -> USD unless another country is clear. AED, SAR, GBP, EUR, INR etc. as printed.
-- line_items: one entry per product or service row. For bank statements, one entry per transaction with description = "date narration" and amount = signed value (debits negative).
+- line_items: one entry per product, service or charge row. Do NOT put tax lines (GST, VAT, sales tax), subtotals or totals in line_items. For bank statements, one entry per transaction with description = "date narration" and amount = signed value (debits negative).
 - Text may be English, Urdu or mixed. Keep names in their original language.
 - confidence: your honest estimate that every field is correct."""
 
