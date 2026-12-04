@@ -33,6 +33,7 @@ TEMPLATE = {
     "customer_name": "string or null",
     "invoice_number": "string or null",
     "invoice_date": "YYYY-MM-DD or null",
+    "invoice_date_as_printed": "the date exactly as printed, e.g. 20-11-26, or null",
     "due_date": "YYYY-MM-DD or null",
     "currency": "3-letter ISO code like PKR, USD, AED, or null",
     "subtotal": "number or null",
@@ -56,7 +57,8 @@ Rules:
 - Copy values exactly as printed. Never invent anything. Use null only when a value truly is not on the document.
 - vendor_name is the business that issued the document (usually the name or logo at the top), not the customer.
 - invoice_number: the invoice, receipt, bill or order number.
-- Dates: convert to YYYY-MM-DD. If ambiguous like 04/05/2026, assume day/month/year unless the document is clearly American.
+- Dates: convert to YYYY-MM-DD and also copy the date exactly as printed into invoice_date_as_printed.
+  Short dates are day-month-year: 20-11-26 = 2026-11-20, 04/05/2026 = 2026-05-04, unless the document is clearly American.
 - Numbers: plain numbers only, no currency symbols or thousands separators. "1,250.50" -> 1250.5. "Rs. 32,450/-" -> 32450.
 - total_amount is the final amount payable (Grand Total, Total, Net Payable, Amount Due).
 - tax_amount is the sum of all taxes (GST, sales tax, VAT, FED). subtotal is the amount before tax.
@@ -306,6 +308,7 @@ ALIASES = {
     "customer_name": ["customername", "customer", "billto", "buyer", "buyername", "client", "clientname", "soldto"],
     "invoice_number": ["invoicenumber", "invoiceno", "invoice", "invoiceid", "receiptnumber", "receiptno", "billno",
                        "billnumber", "orderno", "ordernumber", "documentnumber", "number", "refno", "reference"],
+    "invoice_date_as_printed": ["invoicedateasprinted", "dateasprinted", "printeddate", "rawdate"],
     "invoice_date": ["invoicedate", "date", "issuedate", "receiptdate", "billdate", "transactiondate", "documentdate", "dated"],
     "due_date": ["duedate", "paymentdue", "paymentduedate", "dueby"],
     "currency": ["currency", "currencycode"],
@@ -471,6 +474,12 @@ def normalize(raw: dict[str, Any]) -> dict[str, Any]:
     out["currency"] = _to_currency(r.get("currency"))
     for f in ("invoice_date", "due_date"):
         out[f] = _to_date(r.get(f))
+    # Our own day-first parsing of the printed date beats the model's guess for short or ambiguous dates.
+    printed = _to_date(r.get("invoice_date_as_printed"))
+    if printed and not re.match(r"^\d{4}", str(r.get("invoice_date_as_printed")).strip()):
+        out["invoice_date"] = printed
+    elif printed and not out["invoice_date"]:
+        out["invoice_date"] = printed
     for f in ("subtotal", "tax_amount", "discount", "total_amount"):
         out[f] = _to_num(r.get(f))
     if out["discount"] is not None:

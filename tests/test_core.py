@@ -68,6 +68,13 @@ def test_aliases_and_nesting():
     assert d["warnings"] == [], d["warnings"]
 
 
+def test_printed_date_wins_when_ambiguous():
+    d = normalize({"invoice_date": "2021-11-26", "invoice_date_as_printed": "20-11-26"})
+    assert d["invoice_date"] == "2026-11-20"
+    assert normalize({"invoice_date": "2026-11-14", "invoice_date_as_printed": "2026/11/14"})["invoice_date"] == "2026-11-14"
+    assert normalize({"invoice_date": "2026-03-04", "invoice_date_as_printed": "Mar 4, 2026"})["invoice_date"] == "2026-03-04"
+
+
 def test_parse_json_variants():
     from app.extractor import _parse_json
     assert _parse_json('```json\n{"a": 1,}\n```') == {"a": 1}
