@@ -44,6 +44,9 @@ TEMPLATE = {
     "line_items": [{"description": "string", "quantity": "number or null",
                     "unit_price": "number or null", "amount": "number or null"}],
     "notes": "string or null",
+    "tables": [{"title": "heading above the table or null",
+                "columns": ["header text exactly as printed", "..."],
+                "rows": [["cell text exactly as printed", "..."]]}],
     "confidence": "number from 0 to 1",
 }
 
@@ -66,7 +69,12 @@ Rules:
 - line_items: one entry per product, service or charge row. Do NOT put tax lines (GST, VAT, sales tax), subtotals or totals in line_items. For bank statements, one entry per transaction with description = "date narration" and amount = signed value (debits negative).
 - document_type "table": the document is mainly a table or list (expense sheet, register, report, ledger,
   price list, attendance sheet) rather than a single invoice or receipt. Invoice fields may then be null.
-  For a "table" document leave line_items EMPTY ([]) and put the grand total, if printed, in total_amount.
+- Fill EITHER line_items OR tables, never both:
+  * invoice / receipt / bill / statement: fill the invoice fields and line_items, and set tables to [].
+  * "table" document: set line_items to [] and copy the whole table into tables: the same columns in the same order
+    with header text as printed, then EVERY row from top to bottom, including serial numbers and the totals row.
+    One cell per column, copied exactly as written (same spelling, same date and number format), "" for empty cells.
+    Never skip, merge, reorder, summarize or invent rows. Put the grand total, if printed, in total_amount.
 - Text may be English, Urdu or mixed. Keep names in their original language.
 - confidence: your honest estimate that every field is correct."""
 
@@ -195,14 +203,17 @@ async def _extract_groq(pages: list[tuple[bytes, str]], debug: bool) -> dict[str
     raw_content = await _groq(
         [{"role": "system", "content": system},
          {"role": "user", "content": [{"type": "text", "text": intro}, *_image_parts(images)]}],
-        json_mode=True,
+        json_mode=True, max_tokens=config.GROQ_MAX_OUTPUT_TOKENS,
     )
     raw = _parse_json(raw_content) or {}
     data = normalize(raw)
+    if data["document_type"] == "table" and data["tables"]:
+        data["line_items"] = []
 
     # Dedicated table pass: for table documents and long item lists, copy the table(s) verbatim.
     table_info = ""
-    if data["document_type"] == "table" or len(data["line_items"]) >= 8:
+    # Off by default: it needs about 3x the AI tokens, more than the free Groq tier allows per minute.
+    if config.GROQ_TABLE_PASS and (data["document_type"] == "table" or len(data["line_items"]) >= 8):
         try:
             tables = await _extract_tables(pages, images, pdf_text)
             table_info = f"table pass: {[len(t['rows']) for t in tables]} rows"
@@ -222,7 +233,7 @@ async def _extract_groq(pages: list[tuple[bytes, str]], debug: bool) -> dict[str
         try:
             transcript = await _groq(
                 [{"role": "user", "content": [{"type": "text", "text": TRANSCRIBE}, *_image_parts(images)]}],
-                json_mode=False, max_tokens=6000,
+                json_mode=False, max_tokens=3500,
             )
             if transcript.strip():
                 raw2 = _parse_json(await _groq(
@@ -281,7 +292,7 @@ async def _extract_tables(pages: list[tuple[bytes, str]], images: list[str], pdf
             source += f"\nThe PDF's own text layer is below; use it to read cells exactly:\n<pdf_text>\n{pdf_text[:30000]}\n</pdf_text>"
     content = await _groq(
         [{"role": "user", "content": [{"type": "text", "text": TABLE_PROMPT.format(source=source)}, *_image_parts(parts)]}],
-        json_mode=True, max_tokens=16000,
+        json_mode=True, max_tokens=config.GROQ_MAX_OUTPUT_TOKENS,
     )
     obj = _parse_json(content) or {}
     tables = _coerce_tables(obj.get("tables") if isinstance(obj, dict) else None)
