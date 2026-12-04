@@ -44,9 +44,6 @@ TEMPLATE = {
     "line_items": [{"description": "string", "quantity": "number or null",
                     "unit_price": "number or null", "amount": "number or null"}],
     "notes": "string or null",
-    "tables": [{"title": "table heading or null",
-                "columns": ["header text exactly as printed", "..."],
-                "rows": [["cell text exactly as printed", "..."]]}],
     "confidence": "number from 0 to 1",
 }
 
@@ -69,10 +66,7 @@ Rules:
 - line_items: one entry per product, service or charge row. Do NOT put tax lines (GST, VAT, sales tax), subtotals or totals in line_items. For bank statements, one entry per transaction with description = "date narration" and amount = signed value (debits negative).
 - document_type "table": the document is mainly a table or list (expense sheet, register, report, ledger,
   price list, attendance sheet) rather than a single invoice or receipt. Invoice fields may then be null.
-- tables: copy EVERY table in the document exactly. Keep the same columns, in the same order, with header text as printed.
-  Copy EVERY row from top to bottom, including serial numbers and any totals row. Copy each cell exactly as written
-  (keep dates and numbers as printed). Use "" for an empty cell. Never skip, merge, reorder, summarize or invent rows.
-  For an invoice, its item table goes here too, with its original columns.
+  For a "table" document leave line_items EMPTY ([]) and put the grand total, if printed, in total_amount.
 - Text may be English, Urdu or mixed. Keep names in their original language.
 - confidence: your honest estimate that every field is correct."""
 
@@ -206,20 +200,21 @@ async def _extract_groq(pages: list[tuple[bytes, str]], debug: bool) -> dict[str
     raw = _parse_json(raw_content) or {}
     data = normalize(raw)
 
-    # Dense tables in photos: re-read the page as overlapping horizontal strips (more pixels per row).
-    strip_info = ""
-    big = max(data["tables"], key=lambda t: len(t["rows"]), default=None)
-    if big and len(images) == 1 and not pdf_text and (len(big["rows"]) >= 10 or data["document_type"] == "table"):
+    # Dedicated table pass: for table documents and long item lists, copy the table(s) verbatim.
+    table_info = ""
+    if data["document_type"] == "table" or len(data["line_items"]) >= 8:
         try:
-            better, n = await _reread_table_in_strips(pages[0][0], big["columns"], len(big["rows"]))
-            strip_info = f"strips read {n} rows, first pass {len(big['rows'])}, used: {better is not None}"
-            if better is not None:
-                big["rows"] = better
-                data["tables"] = [finalize_table(t) for t in data["tables"]]
+            tables = await _extract_tables(pages, images, pdf_text)
+            table_info = f"table pass: {[len(t['rows']) for t in tables]} rows"
+            if tables:
+                data["tables"] = tables
+                if data["document_type"] == "table":
+                    data["line_items"] = []
                 data["warnings"] = check(data)
         except Exception as e:                       # never lose the first pass because of the second
-            strip_info = f"strips failed: {e}"
-            log.warning("Strip pass failed: %s", e)
+            table_info = f"table pass failed: {e}"
+            log.warning("Table pass failed: %s", e)
+    strip_info = table_info
 
     # Second pass when key fields are missing: transcribe first, then structure the text.
     transcript = ""
@@ -249,6 +244,20 @@ async def _extract_groq(pages: list[tuple[bytes, str]], debug: bool) -> dict[str
     return data
 
 
+TABLE_PROMPT = """You copy tables from documents into spreadsheets with perfect accuracy.
+{source}
+Return ONLY a JSON object: {{"tables": [{{"title": "heading above the table or null", "columns": ["header", ...], "rows": [["cell", ...], ...]}}]}}
+Rules:
+- Copy EVERY table. Keep the columns in the same order, with header text exactly as printed.
+- Copy EVERY row from top to bottom, including serial numbers and the totals row at the bottom.
+- Each row must have exactly one cell per column. Copy each cell exactly as written: same spelling, same date format,
+  same number format. Use "" for an empty cell.
+- Never skip, merge, reorder, summarize or invent rows. Do not repeat the header row inside rows."""
+
+TABLE_SRC_STRIPS = """These {n} images are consecutive horizontal slices of ONE page, from top to bottom.
+Neighbouring slices overlap a little, so a row cut at a boundary can appear in two slices: include each row only ONCE."""
+TABLE_SRC_PAGES = """The images are the page(s) of one document."""
+
 STRIPS_PROMPT = """These {n} images are consecutive horizontal slices of ONE table, from top to bottom.
 Neighbouring slices overlap slightly, so a row cut at a boundary can appear in two slices: include each row only ONCE.
 The table has these {k} columns, in this order:
@@ -257,6 +266,32 @@ Return ONLY a JSON object: {{"rows": [["cell", "cell", ...], ...]}}
 - Every row of the table in order, top to bottom, each with exactly {k} cells in the column order above.
 - Copy each cell exactly as written. Use "" for empty cells. Include the totals row if there is one.
 - Do not include the header row. Do not skip, merge, reorder or invent rows."""
+
+
+async def _extract_tables(pages: list[tuple[bytes, str]], images: list[str], pdf_text: str) -> list[dict[str, Any]]:
+    from . import files
+    single_photo = len(pages) == 1 and pages[0][1] != "application/pdf"
+    if single_photo:
+        parts = files.image_strips(pages[0][0], n=3, overlap=0.07)
+        source = TABLE_SRC_STRIPS.format(n=len(parts))
+    else:
+        parts = images
+        source = TABLE_SRC_PAGES
+        if pdf_text:
+            source += f"\nThe PDF's own text layer is below; use it to read cells exactly:\n<pdf_text>\n{pdf_text[:30000]}\n</pdf_text>"
+    content = await _groq(
+        [{"role": "user", "content": [{"type": "text", "text": TABLE_PROMPT.format(source=source)}, *_image_parts(parts)]}],
+        json_mode=True, max_tokens=16000,
+    )
+    obj = _parse_json(content) or {}
+    tables = _coerce_tables(obj.get("tables") if isinstance(obj, dict) else None)
+    out = []
+    for t in tables:
+        norm = lambda r: [str(c).strip().lower() for c in r]  # noqa: E731
+        rows = [r for r in _dedupe_rows(t["rows"]) if norm(r) != norm(t["columns"])]
+        if rows:
+            out.append(finalize_table({**t, "rows": rows}))
+    return out
 
 
 async def _reread_table_in_strips(image_bytes: bytes, columns: list[str], first_count: int) -> tuple[list[list] | None, int]:
