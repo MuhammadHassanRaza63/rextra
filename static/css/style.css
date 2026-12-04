@@ -437,3 +437,25 @@ input.flag { border-color: rgba(253,224,71,.7); background: rgba(253,224,71,.08)
   .scan-done { justify-self: stretch; width: 100%; }
   .scan-controls { gap: 14px; }
 }
+
+/* ---------- session + table grid ---------- */
+.session-note { display: flex; align-items: center; gap: 8px; }
+.live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 10px var(--green); flex: none; }
+.grid-wrap { margin-bottom: 22px; }
+.grid-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.grid-head span { color: var(--ink-3); font-size: .84rem; font-weight: 700; white-space: nowrap; }
+.grid-title { height: 40px; font: 700 1.05rem var(--display); }
+.grid-scroll { overflow: auto; max-height: 58vh; border: 1px solid var(--line); border-radius: 14px; background: rgba(4,10,28,.5); }
+.grid { border-collapse: separate; border-spacing: 0; min-width: 100%; }
+.grid th, .grid td { padding: 0; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); }
+.grid thead th { position: sticky; top: 0; z-index: 1; background: #0E1C40; }
+.grid thead input { font-weight: 800; color: var(--cyan); background: transparent; }
+.grid input { height: 36px; min-width: 8ch; box-sizing: content-box; border: 0; border-radius: 0; background: transparent; font-size: .88rem; padding: 0 10px; }
+.grid input:focus { box-shadow: inset 0 0 0 2px var(--cyan); }
+.grid td.rn, .grid th.rn { width: 40px; min-width: 40px; text-align: center; color: var(--ink-3); font-size: .78rem; font-weight: 700; background: rgba(148,180,255,.04); }
+.grid td.rn .x { width: 28px; height: 28px; font-size: .85rem; }
+.d-invoice { margin-top: 6px; border: 1px solid var(--line); border-radius: 14px; padding: 4px 18px 18px; }
+.d-invoice > summary { cursor: pointer; padding: 14px 0; font: 700 1.05rem var(--display); list-style: none; }
+.d-invoice > summary::-webkit-details-marker { display: none; }
+.d-invoice > summary::after { content: "+"; float: right; color: var(--cyan); font-size: 1.3rem; line-height: 1; }
+.d-invoice[open] > summary::after { content: "−"; }

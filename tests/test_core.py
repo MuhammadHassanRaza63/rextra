@@ -95,6 +95,40 @@ def test_excel_export():
     assert wb["Line Items"].max_row == 3
 
 
+def test_table_document_to_excel():
+    rows = [["1", "12-Aug-26", "Energy meter replaced at site 4331", "CP Rectification", "Junaid Shams", "4331", "9500"],
+            ["2", "12-Aug-26", "Terpal/ Sheet placement at PTN at site 6385", "Civil Work", "Junaid Shams", "6385", "9000"],
+            ["3", "12-Aug-26", "HT Insulated cable repaired at site 5638", "CP Rectification", "Junaid Shams", "5638", "8,500"],
+            ["", "", "", "", "", "", "27000"]]
+    d = normalize({"document_type": "expense sheet", "tables": [{"title": None, "columns":
+        ["Sr. #", "Invoice Date(DD/MM/YYYY)", "Expense Description", "Expense Category", "Payee Name", "Site ID", "Amount"],
+        "rows": rows}]})
+    assert d["document_type"] == "table"
+    t = d["tables"][0]
+    assert t["types"] == ["number", "date", "text", "text", "text", "number", "number"], t["types"]
+    assert t["total_check"] is None and d["warnings"] == [], d["warnings"]
+    bad = normalize({"document_type": "table", "tables": [{"columns": ["Item", "Amount"],
+        "rows": [["a", "10"], ["b", "20"], ["c", "30"], ["Total", "70"]]}]})
+    assert any("adds up to 60.00" in w for w in bad["warnings"]), bad["warnings"]
+
+    d["filename"] = "expenses.jpg"
+    wb = load_workbook(BytesIO(build_workbook([d])))
+    assert wb.sheetnames == ["expenses"], wb.sheetnames
+    ws = wb["expenses"]
+    assert ws["A1"].value == "Sr. #" and ws["G1"].value == "Amount"
+    assert ws.max_row == 5 and ws["G4"].value == 8500 and ws["F2"].value == 4331
+    assert ws["B2"].value.year == 2026 and ws["B2"].value.month == 8 and ws["B2"].value.day == 12
+    assert ws["C3"].value == "Terpal/ Sheet placement at PTN at site 6385"
+
+
+def test_mixed_export_has_tables_and_summary():
+    inv = normalize({"document_type": "invoice", "vendor_name": "X", "total_amount": 5, "invoice_date": "2026-01-01",
+                     "tables": [{"columns": ["Item", "Price"], "rows": [["Pen", "5"]]}]})
+    inv["filename"] = "inv.pdf"
+    wb = load_workbook(BytesIO(build_workbook([inv])))
+    assert wb.sheetnames == ["X", "Summary"], wb.sheetnames
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

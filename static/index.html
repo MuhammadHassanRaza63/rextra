@@ -57,7 +57,7 @@
       <div>
         <span class="pill"><span class="dot"></span>Upload or scan live with your camera</span>
         <h1>Paperwork in.<span class="grad-text">Clean Excel out.</span></h1>
-        <p class="hero-sub">Upload invoices, receipts or bank statements as PDF or photo. ReXtra pulls out the vendor, dates, tax, totals and every line item, checks the math, and builds your spreadsheet.</p>
+        <p class="hero-sub">Upload invoices, receipts, statements or any printed table as PDF or photo. ReXtra copies every column and row, checks the math, and builds your spreadsheet.</p>
         <div class="hero-cta">
           <label class="btn btn-glow" for="file">
             <svg width="20" height="20"><use href="#i-upload"/></svg>Upload documents
@@ -65,7 +65,7 @@
           <button class="btn btn-ghost js-scan" type="button"><svg width="20" height="20"><use href="#i-scan"/></svg>Scan with camera</button>
         </div>
         <ul class="assure">
-          <li><svg width="18" height="18"><use href="#i-lock"/></svg>No sign-up</li>
+          <li><svg width="18" height="18"><use href="#i-lock"/></svg>No sign-up, nothing saved</li>
           <li><svg width="18" height="18"><use href="#i-shield"/></svg>Files are never stored</li>
           <li><svg width="18" height="18"><use href="#i-globe"/></svg>English and Urdu</li>
         </ul>
@@ -114,9 +114,9 @@
 
     <div class="wrap">
       <div class="strip glass">
-        <div><span class="ico"><svg width="22" height="22"><use href="#i-shield"/></svg></span><p><b>Private by design</b><span>Read, then discarded</span></p></div>
+        <div><span class="ico"><svg width="22" height="22"><use href="#i-shield"/></svg></span><p><b>Session only</b><span>Nothing kept after you leave</span></p></div>
         <div><span class="ico"><svg width="22" height="22"><use href="#i-calc"/></svg></span><p><b>Math-checked</b><span>Totals cross-verified</span></p></div>
-        <div><span class="ico"><svg width="22" height="22"><use href="#i-sheet"/></svg></span><p><b>Excel-ready</b><span>Real dates and numbers</span></p></div>
+        <div><span class="ico"><svg width="22" height="22"><use href="#i-sheet"/></svg></span><p><b>Every column, every row</b><span>Tables copied as printed</span></p></div>
         <div><span class="ico"><svg width="22" height="22"><use href="#i-scan"/></svg></span><p><b>Live scan</b><span>Auto-capture from camera</span></p></div>
       </div>
     </div>
@@ -127,7 +127,7 @@
       <div class="section-head">
         <span class="tag">Workspace</span>
         <h2>Drop your documents and watch them fill in</h2>
-        <p>Results stay in this browser, so they're here when you come back.</p>
+        <p>Your work lives only in this session. Close the tab or end the session and everything is deleted.</p>
       </div>
       <div class="ws glass">
         <label class="drop" id="drop" for="file">
@@ -145,9 +145,9 @@
         </div>
 
         <div class="ws-head">
-          <div><h3>My documents</h3><p>Click a row to review or edit it.</p></div>
+          <div><h3>This session</h3><p class="session-note"><span class="live-dot"></span>Nothing is saved. Download your Excel before you leave.</p></div>
           <div class="ws-actions">
-            <button class="btn btn-quiet btn-sm" id="clear-all" disabled>Clear all</button>
+            <button class="btn btn-quiet btn-sm" id="clear-all" disabled>End session</button>
             <button class="btn btn-glow btn-sm" id="export" disabled>Download Excel</button>
           </div>
         </div>
@@ -158,7 +158,7 @@
               <thead>
                 <tr>
                   <th style="width:44px"><input type="checkbox" id="check-all" aria-label="Select all"></th>
-                  <th>Vendor</th><th>Invoice #</th><th>Date</th><th class="amt">Total</th><th>Status</th><th>File</th>
+                  <th>Document</th><th>Number / size</th><th>Date</th><th class="amt">Total</th><th>Status</th><th>File</th>
                 </tr>
               </thead>
               <tbody id="rows"></tbody>
@@ -203,11 +203,11 @@
         <h2>Built for real-world paperwork</h2>
       </div>
       <div class="features">
-        <div class="feature glass"><span class="ico"><svg width="22" height="22"><use href="#i-doc"/></svg></span><div><h3>Any layout</h3><p>Invoices, receipts, credit notes and bank statements from any vendor.</p></div></div>
+        <div class="feature glass"><span class="ico"><svg width="22" height="22"><use href="#i-doc"/></svg></span><div><h3>Any document, any table</h3><p>Invoices, receipts and statements, plus full tables like expense sheets, copied column by column, row by row.</p></div></div>
         <div class="feature glass"><span class="ico"><svg width="22" height="22"><use href="#i-calc"/></svg></span><div><h3>Math checks</h3><p>Line items, subtotal, tax and total are added up again and compared.</p></div></div>
         <div class="feature glass"><span class="ico"><svg width="22" height="22"><use href="#i-globe"/></svg></span><div><h3>Multi-currency</h3><p>PKR, USD, AED, GBP, EUR and more, detected from the document.</p></div></div>
         <div class="feature glass"><span class="ico"><svg width="22" height="22"><use href="#i-sheet"/></svg></span><div><h3>Excel-ready</h3><p>A summary sheet and a line-items sheet with filters and frozen headers.</p></div></div>
-        <div class="feature glass"><span class="ico"><svg width="22" height="22"><use href="#i-lock"/></svg></span><div><h3>Private by design</h3><p>No account, no file storage. Your results live only in your browser.</p></div></div>
+        <div class="feature glass"><span class="ico"><svg width="22" height="22"><use href="#i-lock"/></svg></span><div><h3>Session only</h3><p>No account and no history. Files are discarded after reading, and your results disappear when you close the tab.</p></div></div>
         <div class="feature glass"><span class="ico"><svg width="22" height="22"><use href="#i-scan"/></svg></span><div><h3>Live camera scan</h3><p>Hold a receipt up to your camera. It captures automatically when the picture is sharp, then crops and cleans it.</p></div></div>
       </div>
     </div>
@@ -224,6 +224,7 @@
             <li><svg width="20" height="20"><use href="#i-check"/></svg>Line items add up to the subtotal</li>
             <li><svg width="20" height="20"><use href="#i-check"/></svg>Subtotal plus tax minus discount equals the total</li>
             <li><svg width="20" height="20"><use href="#i-check"/></svg>Quantity times price matches each line</li>
+            <li><svg width="20" height="20"><use href="#i-check"/></svg>A table's totals row matches its column</li>
             <li><svg width="20" height="20"><use href="#i-check"/></svg>Missing dates or totals are flagged</li>
           </ul>
         </div>
@@ -246,8 +247,9 @@
         <p>Something else? <a href="#" data-support-email>Email us</a>.</p>
       </div>
       <div class="faq glass">
-        <details><summary>Do I need an account?</summary><p>No. Open the page, drop your files and download the Excel. Results are saved in this browser, so they're still here when you come back. Clearing your browser data removes them.</p></details>
-        <details><summary>Do you keep my files?</summary><p>No. Each file is sent to the AI for reading and then discarded. Nothing is saved on our servers, not even the extracted numbers.</p></details>
+        <details><summary>Do I need an account?</summary><p>No. Open the page, drop your files and download the Excel. Each visit is a private session: your results survive a page refresh, but they're deleted as soon as you close the tab or press End session.</p></details>
+        <details><summary>Can it copy a whole table, like an expense sheet?</summary><p>Yes. When a document is a table, ReXtra copies every column with its original heading and every row in order, including the totals row, and checks that the totals add up. Each table becomes its own sheet in the Excel file.</p></details>
+        <details><summary>Do you keep my files or history?</summary><p>No. Each file is sent to the AI for reading and then discarded. Nothing is saved on our servers, not even the extracted numbers, and there is no history to come back to.</p></details>
         <details><summary>How accurate is it?</summary><p>Very accurate on clear, printed documents. Every result is checked for math errors, so the mistakes it does make are usually highlighted before you export.</p></details>
         <details><summary>Which files work?</summary><p>PDF, JPG, PNG and WEBP. PDFs can be up to <span data-max-mb>4</span> MB, and large phone photos are shrunk automatically before upload. iPhone HEIC photos need to be exported as JPG first.</p></details>
         <details><summary>How does live scan work?</summary><p>Tap "Scan with camera" and allow camera access. Hold the document inside the frame: when it's sharp and steady, ReXtra captures it automatically, crops it to the frame and brightens the paper. Add up to 3 pages for one document, then tap Done.</p></details>
@@ -286,6 +288,9 @@
   </div>
   <div class="drawer-body">
     <div id="d-warnings"></div>
+    <div id="d-tables"></div>
+    <details class="d-invoice" id="d-invoice" open>
+    <summary>Invoice details</summary>
     <form class="form" id="d-form" autocomplete="off">
       <div><label for="f-vendor_name">Vendor</label><input id="f-vendor_name" name="vendor_name"></div>
       <div><label for="f-document_type">Type</label>
@@ -313,6 +318,7 @@
       <tbody id="d-items"></tbody>
     </table>
     <button type="button" class="btn btn-quiet btn-sm" id="d-add" style="margin-top:10px">+ Add a line</button>
+    </details>
   </div>
   <div class="drawer-foot">
     <button class="btn btn-danger btn-sm" id="d-delete">Delete</button>

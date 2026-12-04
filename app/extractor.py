@@ -23,10 +23,10 @@ log = logging.getLogger("rextra.extractor")
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
 
-DOC_TYPES = ("invoice", "receipt", "bank_statement", "credit_note", "other")
+DOC_TYPES = ("invoice", "receipt", "bank_statement", "credit_note", "table", "other")
 
 TEMPLATE = {
-    "document_type": "invoice | receipt | bank_statement | credit_note | other",
+    "document_type": "invoice | receipt | bank_statement | credit_note | table | other",
     "vendor_name": "string or null",
     "vendor_address": "string or null",
     "vendor_tax_id": "string or null (NTN, STRN, VAT, GST, EIN of the seller)",
@@ -44,6 +44,9 @@ TEMPLATE = {
     "line_items": [{"description": "string", "quantity": "number or null",
                     "unit_price": "number or null", "amount": "number or null"}],
     "notes": "string or null",
+    "tables": [{"title": "table heading or null",
+                "columns": ["header text exactly as printed", "..."],
+                "rows": [["cell text exactly as printed", "..."]]}],
     "confidence": "number from 0 to 1",
 }
 
@@ -64,6 +67,12 @@ Rules:
 - tax_amount is the sum of all taxes (GST, sales tax, VAT, FED). subtotal is the amount before tax.
 - currency: infer from symbols and country. Rs, Rs., PKR or a Pakistani address -> PKR. $ -> USD unless another country is clear. AED, SAR, GBP, EUR, INR etc. as printed.
 - line_items: one entry per product, service or charge row. Do NOT put tax lines (GST, VAT, sales tax), subtotals or totals in line_items. For bank statements, one entry per transaction with description = "date narration" and amount = signed value (debits negative).
+- document_type "table": the document is mainly a table or list (expense sheet, register, report, ledger,
+  price list, attendance sheet) rather than a single invoice or receipt. Invoice fields may then be null.
+- tables: copy EVERY table in the document exactly. Keep the same columns, in the same order, with header text as printed.
+  Copy EVERY row from top to bottom, including serial numbers and any totals row. Copy each cell exactly as written
+  (keep dates and numbers as printed). Use "" for an empty cell. Never skip, merge, reorder, summarize or invent rows.
+  For an invoice, its item table goes here too, with its original columns.
 - Text may be English, Urdu or mixed. Keep names in their original language.
 - confidence: your honest estimate that every field is correct."""
 
@@ -103,6 +112,7 @@ async def extract(file_bytes: bytes, media_type: str, debug: bool = False) -> di
 # ================================================================ Groq
 
 def _prepare_images(pages: list[tuple[bytes, str]]) -> tuple[list[str], str]:
+    """Returns (jpeg base64 images, PDF text layer)."""
     from . import files
 
     images: list[str] = []
@@ -196,9 +206,23 @@ async def _extract_groq(pages: list[tuple[bytes, str]], debug: bool) -> dict[str
     raw = _parse_json(raw_content) or {}
     data = normalize(raw)
 
+    # Dense tables in photos: re-read the page as overlapping horizontal strips (more pixels per row).
+    strip_info = ""
+    big = max(data["tables"], key=lambda t: len(t["rows"]), default=None)
+    if big and len(images) == 1 and not pdf_text and (len(big["rows"]) >= 10 or data["document_type"] == "table"):
+        try:
+            better = await _reread_table_in_strips(pages[0][0], big["columns"], len(big["rows"]))
+            if better is not None:
+                strip_info = f"strips: {len(better)} rows vs first pass {len(big['rows'])}"
+                big["rows"] = better
+                data["tables"] = [finalize_table(t) for t in data["tables"]]
+                data["warnings"] = check(data)
+        except ExtractionError as e:
+            log.warning("Strip pass failed: %s", e)
+
     # Second pass when key fields are missing: transcribe first, then structure the text.
     transcript = ""
-    if images and _weak(data):
+    if images and data["document_type"] != "table" and not data["tables"] and _weak(data):
         try:
             transcript = await _groq(
                 [{"role": "user", "content": [{"type": "text", "text": TRANSCRIBE}, *_image_parts(images)]}],
@@ -216,12 +240,54 @@ async def _extract_groq(pages: list[tuple[bytes, str]], debug: bool) -> dict[str
         except ExtractionError:
             log.warning("Second pass failed; keeping first pass")
 
-    if not any(data.get(k) for k in ("vendor_name", "total_amount", "invoice_number", "line_items")):
+    if not any(data.get(k) for k in ("vendor_name", "total_amount", "invoice_number", "line_items", "tables")):
         raise ExtractionError("Couldn't read this document. Try a sharper, well-lit photo with the whole page in view.")
 
     if debug:
-        data["_raw"] = {"first_pass": raw_content[:4000], "transcript": transcript[:4000]}
+        data["_raw"] = {"first_pass": raw_content[:6000], "transcript": transcript[:4000], "strips": strip_info}
     return data
+
+
+STRIPS_PROMPT = """These {n} images are consecutive horizontal slices of ONE table, from top to bottom.
+Neighbouring slices overlap slightly, so a row cut at a boundary can appear in two slices: include each row only ONCE.
+The table has these {k} columns, in this order:
+{columns}
+Return ONLY a JSON object: {{"rows": [["cell", "cell", ...], ...]}}
+- Every row of the table in order, top to bottom, each with exactly {k} cells in the column order above.
+- Copy each cell exactly as written. Use "" for empty cells. Include the totals row if there is one.
+- Do not include the header row. Do not skip, merge, reorder or invent rows."""
+
+
+async def _reread_table_in_strips(image_bytes: bytes, columns: list[str], first_count: int) -> list[list] | None:
+    from . import files
+    strips = files.image_strips(image_bytes, n=3, overlap=0.07)
+    content = await _groq(
+        [{"role": "user", "content": [
+            {"type": "text", "text": STRIPS_PROMPT.format(n=len(strips), k=len(columns), columns=json.dumps(columns))},
+            *_image_parts(strips)]}],
+        json_mode=True, max_tokens=8000,
+    )
+    obj = _parse_json(content) or {}
+    rows = obj.get("rows") if isinstance(obj, dict) else None
+    if not isinstance(rows, list):
+        return None
+    rows = [r for r in rows if isinstance(r, list)]
+    norm = lambda r: [str(c).strip().lower() for c in r]  # noqa: E731
+    if rows and norm(rows[0]) == norm(columns):
+        rows = rows[1:]                                   # model repeated the header
+    rows = _dedupe_rows(rows)
+    # Trust the strips read unless it clearly lost rows.
+    return rows if len(rows) >= max(1, int(first_count * 0.9)) else None
+
+
+def _dedupe_rows(rows: list[list]) -> list[list]:
+    out: list[list] = []
+    for r in rows:
+        key = [str(c).strip().lower() for c in r]
+        if out and [str(c).strip().lower() for c in out[-1]] == key:
+            continue                                      # same row repeated across a strip boundary
+        out.append(r)
+    return out
 
 
 def _weak(d: dict[str, Any]) -> bool:
@@ -336,6 +402,7 @@ ALIASES = {
     "total_amount": ["totalamount", "total", "grandtotal", "amountdue", "totaldue", "balancedue", "netpayable",
                      "amountpayable", "totalpayable", "finaltotal", "totalinclusive"],
     "payment_method": ["paymentmethod", "payment", "paymentmode", "paidby", "paymenttype", "tender"],
+    "tables": ["tables", "table", "tabledata"],
     "line_items": ["lineitems", "items", "products", "lines", "transactions", "entries", "itemlist", "details"],
     "notes": ["notes", "remarks", "comments", "memo"],
     "document_type": ["documenttype", "type", "doctype", "kind"],
@@ -476,6 +543,8 @@ def _doc_type(v: Any) -> str:
         return "bank_statement"
     if "credit" in s:
         return "credit_note"
+    if "table" in s or "sheet" in s or "register" in s or "report" in s or "list" in s or "ledger" in s:
+        return "table"
     if "receipt" in s or "bill" in s:
         return "receipt"
     if "invoice" in s:
@@ -533,6 +602,8 @@ def normalize(raw: dict[str, Any]) -> dict[str, Any]:
     if out["total_amount"] is None and out["subtotal"] is not None and out["tax_amount"] is not None:
         out["total_amount"] = round(out["subtotal"] + out["tax_amount"] - (out["discount"] or 0), 2)
 
+    out["tables"] = [finalize_table(t) for t in _coerce_tables(r.get("tables")) if t["rows"]]
+
     conf = _to_num(r.get("confidence"))
     if conf is not None and conf > 10:      # given as a percentage
         conf = conf / 100
@@ -541,10 +612,103 @@ def normalize(raw: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+# ---------------------------------------------------------------- tables
+
+def _coerce_tables(v: Any) -> list[dict[str, Any]]:
+    """Accepts the shapes models produce: list of {title, columns, rows}, a single table, or rows as dicts."""
+    if isinstance(v, dict):
+        v = [v]
+    tables = []
+    for t in v if isinstance(v, list) else []:
+        if not isinstance(t, dict):
+            continue
+        cols = t.get("columns") or t.get("headers") or t.get("header") or []
+        rows = t.get("rows") or t.get("data") or []
+        if rows and isinstance(rows[0], dict):           # rows given as objects
+            if not cols:
+                cols = list(rows[0].keys())
+            rows = [[r.get(c, "") for c in cols] for r in rows if isinstance(r, dict)]
+        cols = [_cell_text(c) or f"Column {i + 1}" for i, c in enumerate(cols)] if isinstance(cols, list) else []
+        rows = [[_cell_text(c) for c in r] if isinstance(r, list) else [_cell_text(r)] for r in rows if r is not None]
+        width = max([len(cols)] + [len(r) for r in rows]) if (cols or rows) else 0
+        while len(cols) < width:
+            cols.append(f"Column {len(cols) + 1}")
+        rows = [(r + [""] * width)[:width] for r in rows]
+        rows = [r for r in rows if any(c != "" for c in r)]
+        tables.append({"title": _to_str(t.get("title") or t.get("name")), "columns": cols, "rows": rows})
+    return tables
+
+
+def _cell_text(v: Any) -> str:
+    if v is None:
+        return ""
+    if isinstance(v, float) and v.is_integer():
+        v = int(v)
+    s = str(v).strip()
+    return "" if s.lower() in ("null", "none") else s
+
+
+_NUMERIC_CELL = re.compile(r"^\(?-?\s*(?:rs\.?|pkr|usd|aed|\$|€|£)?\s*-?\d[\d,]*(?:\.\d+)?\s*(?:/-)?\)?$", re.I)
+
+
+def finalize_table(t: dict[str, Any]) -> dict[str, Any]:
+    """Decides a type per column (number, date or text) and finds a totals row to check against."""
+    cols, rows = t["columns"], t["rows"]
+    types = []
+    for ci in range(len(cols)):
+        vals = [r[ci] if isinstance(r[ci], str) else str(r[ci]) for r in rows if r[ci] not in ("", None)]
+        if not vals:
+            types.append("text"); continue
+        nums = sum(bool(_NUMERIC_CELL.match(v.replace(" ", ""))) for v in vals)
+        dates = sum(_to_date(v) is not None for v in vals)
+        head = cols[ci].lower()
+        if dates >= 0.8 * len(vals) and (dates > nums or "date" in head):
+            types.append("date")
+        elif nums >= 0.8 * len(vals):
+            types.append("number")
+        else:
+            types.append("text")
+    t = {**t, "types": types}
+    t["total_check"] = _table_total_check(t)
+    return t
+
+
+def _table_total_check(t: dict[str, Any]) -> str | None:
+    """If the last row looks like a totals row, compare it with the column sum."""
+    cols, rows, types = t["columns"], t["rows"], t["types"]
+    if len(rows) < 3:
+        return None
+    last = rows[-1]
+    filled = [i for i, c in enumerate(last) if str(c).strip()]
+    label = " ".join(str(c) for c in last).lower()
+    num_cols = [i for i in filled if types[i] == "number"]
+    looks_total = "total" in label or (len(filled) <= max(2, len(cols) // 3) and num_cols)
+    if not looks_total:
+        return None
+    for i in num_cols:
+        stated = _to_num(last[i])
+        col_vals = [_to_num(r[i]) for r in rows[:-1]]
+        col_vals = [v for v in col_vals if v is not None]
+        if stated is None or len(col_vals) < 2:
+            continue
+        s = round(sum(col_vals), 2)
+        if abs(s - stated) > max(1.0, abs(stated) * 0.001):
+            return f'"{cols[i]}" adds up to {s:,.2f} but the total row says {stated:,.2f}.'
+    return None
+
+
 def check(d: dict[str, Any]) -> list[str]:
     """Cheap arithmetic sanity checks so users know what to double-check."""
     w: list[str] = []
     tol = lambda x: max(1.0, abs(x) * 0.005)  # noqa: E731
+
+    for t in d.get("tables") or []:
+        if t.get("total_check"):
+            w.append(t["total_check"])
+    if d.get("document_type") == "table":
+        if d.get("confidence") is not None and d["confidence"] < 0.7:
+            w.append("Low confidence: please review this document carefully.")
+        return w
 
     if d.get("total_amount") is None:
         w.append("Total amount not found.")

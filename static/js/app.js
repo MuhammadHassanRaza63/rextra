@@ -1,8 +1,9 @@
 // ReXtra front end: upload queue, results kept in this browser, review drawer, Excel export.
 const $ = (id) => document.getElementById(id);
-const STORE_KEY = "rextra.docs.v1";
+// Session only: results live in sessionStorage, which the browser deletes when the tab closes.
+const STORE_KEY = "rextra.session.v1";
 const STATUS = { ready: "Ready", needs_review: "Check yellow", reviewed: "Reviewed", working: "Reading…", error: "Failed" };
-const state = { docs: [], pending: [], selected: new Set(), current: null, cfg: { max_file_mb: 4, daily_limit: 25 } };
+const state = { docs: [], pending: [], selected: new Set(), current: null, dirty: false, cfg: { max_file_mb: 4, daily_limit: 25 } };
 
 // ---------------------------------------------------------------- helpers
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -18,11 +19,18 @@ function toast(msg) {
 }
 
 function save() {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(state.docs)); }
-  catch (_) { notice("Your browser blocked saving, so results will be lost if you close this tab. Download the Excel before leaving.", "warn"); }
+  try { sessionStorage.setItem(STORE_KEY, JSON.stringify(state.docs)); } catch (_) { /* memory only */ }
 }
 function load() {
-  try { state.docs = JSON.parse(localStorage.getItem(STORE_KEY) || "[]"); } catch (_) { state.docs = []; }
+  try {
+    localStorage.removeItem("rextra.docs.v1");          // older versions kept history: wipe it
+    state.docs = JSON.parse(sessionStorage.getItem(STORE_KEY) || "[]");
+  } catch (_) { state.docs = []; }
+}
+function endSession() {
+  state.docs = []; state.selected.clear(); state.pending = state.pending.filter(p => p.status === "working" && p.started);
+  state.dirty = false;
+  try { sessionStorage.removeItem(STORE_KEY); } catch (_) {}
 }
 
 function notice(html, kind = "warn") { $("notice").innerHTML = html ? `<div class="notice ${kind}">${html}</div>` : ""; }
@@ -58,6 +66,11 @@ async function post(path, body, asBlob = false) {
   const bar = $("nav-bar");
   const onScroll = () => bar.classList.toggle("scrolled", scrollY > 10);
   addEventListener("scroll", onScroll, { passive: true }); onScroll();
+
+  // Warn before leaving when there is work that hasn't been downloaded.
+  addEventListener("beforeunload", e => {
+    if (state.dirty && state.docs.length) { e.preventDefault(); e.returnValue = ""; }
+  });
 
   setupUpload();
   setupLedger();
@@ -140,7 +153,7 @@ async function upload(item) {
     const doc = await post("/api/extract", fd);
     doc.filename = item.filename;
     state.pending = state.pending.filter(p => p !== item);
-    state.docs.unshift(doc); save();
+    state.docs.unshift(doc); state.dirty = true; save();
   } catch (e) {
     if (e.status === 503 && (item.retries || 0) < 5) {      // AI rate limit: wait and retry automatically
       item.retries = (item.retries || 0) + 1;
@@ -184,9 +197,9 @@ function setupLedger() {
     download(docs);
   });
   $("clear-all").addEventListener("click", () => {
-    if (!confirm("Remove all documents from this browser? Download the Excel first if you need it.")) return;
-    state.docs = []; state.selected.clear(); state.pending = state.pending.filter(p => p.status === "working"); save(); render();
-    toast("All documents removed");
+    if (state.dirty && !confirm("End this session? All documents are deleted now. Download your Excel first if you need it.")) return;
+    endSession(); render();
+    toast("Session ended. Everything was deleted.");
   });
 }
 
@@ -200,17 +213,20 @@ function render() {
       <td class="file">${esc(p.filename)}</td></tr>`);
   }
   for (const d of state.docs) {
+    const t = (d.tables || []).reduce((a, b) => (b.rows.length > (a?.rows.length || 0) ? b : a), null);
+    const name = d.vendor_name || t?.title || (d.document_type === "table" ? "Table" : "");
+    const size = d.document_type === "table" && t ? `${t.rows.length} rows, ${t.columns.length} columns` : (d.invoice_number || (t ? `${t.rows.length} rows` : ""));
     rows.push(`<tr class="doc" data-id="${d.id}" tabindex="0">
-      <td><input type="checkbox" aria-label="Select ${esc(d.vendor_name || d.filename)}" ${state.selected.has(d.id) ? "checked" : ""}></td>
-      <td class="vendor">${esc(d.vendor_name) || '<span style="color:var(--ink-3)">Unknown vendor</span>'}</td>
-      <td>${esc(d.invoice_number)}</td>
+      <td><input type="checkbox" aria-label="Select ${esc(name || d.filename)}" ${state.selected.has(d.id) ? "checked" : ""}></td>
+      <td class="vendor">${esc(name) || '<span style="color:var(--ink-3)">Unknown vendor</span>'}</td>
+      <td>${esc(size)}</td>
       <td class="num">${esc(d.invoice_date)}</td>
       <td class="amt">${d.total_amount != null ? `<span style="color:var(--ink-3);font-weight:500">${esc(d.currency || "")}</span> ${money(d.total_amount)}` : ""}</td>
       <td><span class="status ${d.status}">${STATUS[d.status] || d.status}</span></td>
       <td class="file">${esc(d.filename)}</td></tr>`);
   }
   $("rows").innerHTML = rows.length ? rows.join("") :
-    `<tr><td colspan="7"><div class="empty"><strong>Nothing here yet</strong>Drop an invoice or receipt anywhere on this page to get started.</div></td></tr>`;
+    `<tr><td colspan="7"><div class="empty"><strong>Nothing here yet</strong>Drop an invoice, receipt or table anywhere on this page, or scan one with your camera.</div></td></tr>`;
   $("check-all").checked = state.docs.length > 0 && state.selected.size === state.docs.length;
   $("clear-all").disabled = state.docs.length === 0;
   const n = state.docs.length;
@@ -239,6 +255,7 @@ async function download(docs) {
     const a = Object.assign(document.createElement("a"), { href: url, download: `ReXtra-${new Date().toISOString().slice(0, 10)}.xlsx` });
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
+    if (docs.length === state.docs.length) state.dirty = false;
     toast(`Downloaded ${docs.length} document${docs.length === 1 ? "" : "s"}`);
   } catch (e) { toast(e.message); }
 }
@@ -254,6 +271,18 @@ function setupDrawer() {
   document.addEventListener("keydown", e => { if (e.key === "Escape" && state.current) closeDrawer(); });
   $("d-add").onclick = () => addItem({});
   $("d-items").addEventListener("click", e => { if (e.target.closest("[data-remove]")) e.target.closest("tr").remove(); });
+  $("d-tables").addEventListener("click", e => {
+    const add = e.target.closest("[data-add-row]");
+    if (add) {
+      const tb = add.closest(".grid-wrap").querySelector("tbody");
+      const n = add.closest(".grid-wrap").querySelectorAll("thead input").length;
+      const widths = add.closest(".grid-wrap").dataset.widths.split(",").map(Number);
+      tb.insertAdjacentHTML("beforeend", gridRow(new Array(n).fill(""), tb.children.length, widths));
+      tb.lastElementChild.querySelector("input")?.focus();
+    }
+    const del = e.target.closest("[data-del-row]");
+    if (del) del.closest("tr").remove();
+  });
 
   $("d-save").onclick = async () => {
     const btn = $("d-save"); btn.disabled = true;
@@ -261,7 +290,7 @@ function setupDrawer() {
       const checked = await post("/api/check", { ...state.current, ...readForm() });
       const i = state.docs.findIndex(d => d.id === checked.id);
       if (i >= 0) state.docs[i] = { ...state.docs[i], ...checked };
-      save(); fill(state.docs[i]); render();
+      state.dirty = true; save(); fill(state.docs[i]); render();
       toast(checked.warnings?.length ? "Saved. Some numbers still don't add up." : "Changes saved");
     } catch (e) { toast(e.message); }
     btn.disabled = false;
@@ -311,6 +340,39 @@ function fill(doc) {
   }
   $("d-items").innerHTML = "";
   (doc.line_items || []).forEach(addItem);
+  renderTables(doc.tables || []);
+  $("d-invoice").open = doc.document_type !== "table";
+  $("d-invoice").classList.toggle("hidden", doc.document_type === "table" && !doc.vendor_name && !doc.total_amount);
+}
+
+// Editable grid for each table: header cells and body cells are inputs.
+function gridRow(cells, idx, widths = []) {
+  return `<tr><td class="rn">${idx + 1}</td>${cells.map((c, i) => `<td><input value="${esc(c)}" aria-label="Cell" style="width:${widths[i] || 12}ch"></td>`).join("")}
+    <td class="rn"><button type="button" class="x" data-del-row aria-label="Delete row">✕</button></td></tr>`;
+}
+function colWidths(t) {
+  return t.columns.map((c, i) => Math.min(48, Math.max(8, String(c).length + 2, ...t.rows.map(r => String(r[i] ?? "").length + 2))));
+}
+function renderTables(tables) {
+  $("d-tables").innerHTML = tables.map((t, ti) => { const w = colWidths(t); return `
+    <div class="grid-wrap" data-ti="${ti}" data-widths="${w.join(",")}">
+      <div class="grid-head">
+        <input class="grid-title" value="${esc(t.title || "")}" placeholder="Table ${ti + 1}" aria-label="Table title">
+        <span>${t.rows.length} rows, ${t.columns.length} columns</span>
+      </div>
+      <div class="grid-scroll"><table class="grid">
+        <thead><tr><th class="rn">#</th>${t.columns.map((c, i) => `<th><input value="${esc(c)}" aria-label="Column name" style="width:${w[i]}ch"></th>`).join("")}<th class="rn"></th></tr></thead>
+        <tbody>${t.rows.map((r, i) => gridRow(r, i, w)).join("")}</tbody>
+      </table></div>
+      <button type="button" class="btn btn-quiet btn-sm" data-add-row>+ Add a row</button>
+    </div>`; }).join("");
+}
+function readTables() {
+  return [...$("d-tables").querySelectorAll(".grid-wrap")].map(w => ({
+    title: w.querySelector(".grid-title").value.trim() || null,
+    columns: [...w.querySelectorAll("thead input")].map(i => i.value.trim()),
+    rows: [...w.querySelectorAll("tbody tr")].map(tr => [...tr.querySelectorAll("td input")].map(i => i.value.trim())),
+  }));
 }
 
 function addItem(it) {
@@ -338,5 +400,6 @@ function readForm() {
     });
     return o;
   }).filter(o => o.description || o.amount != null);
+  out.tables = readTables();
   return out;
 }

@@ -90,7 +90,7 @@ def _check_limit(ip: str) -> None:
 DATA_FIELDS = (
     "document_type", "vendor_name", "vendor_address", "vendor_tax_id", "customer_name",
     "invoice_number", "invoice_date", "due_date", "currency", "subtotal", "tax_amount",
-    "discount", "total_amount", "payment_method", "line_items", "notes", "confidence", "warnings",
+    "discount", "total_amount", "payment_method", "line_items", "tables", "notes", "confidence", "warnings",
 )
 
 

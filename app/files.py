@@ -66,3 +66,26 @@ def pdf_page_images(data: bytes, max_pages: int = 3) -> list[str]:
     finally:
         pdf.close()
     return out
+
+
+def image_strips(data: bytes, n: int = 3, overlap: float = 0.07) -> list[str]:
+    """Cuts a page into n horizontal strips that overlap a little, each upscaled for small print."""
+    from PIL import Image, ImageOps
+
+    img = ImageOps.exif_transpose(Image.open(BytesIO(data)))
+    if img.mode not in ("RGB", "L"):
+        img = img.convert("RGB")
+    w, h = img.size
+    step = h / n
+    out = []
+    for i in range(n):
+        top = max(0, int(i * step - overlap * h))
+        bottom = min(h, int((i + 1) * step + overlap * h))
+        strip = img.crop((0, top, w, bottom))
+        if strip.width < 1600:
+            f = 1600 / strip.width
+            strip = strip.resize((1600, round(strip.height * f)), Image.LANCZOS)
+        buf = BytesIO()
+        strip.save(buf, "PNG")
+        out.append(image_to_jpeg_b64(buf.getvalue()))
+    return out
