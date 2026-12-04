@@ -75,6 +75,13 @@ class ExtractionError(Exception):
     pass
 
 
+class BusyError(ExtractionError):
+    """The AI provider is rate-limiting us. The browser should wait `retry_after` seconds and retry."""
+    def __init__(self, retry_after: float):
+        super().__init__("The AI is busy right now. Retrying shortly…")
+        self.retry_after = retry_after
+
+
 # ================================================================ entry point
 
 async def extract_pages(pages: list[tuple[bytes, str]], debug: bool = False) -> dict[str, Any]:
@@ -129,8 +136,10 @@ async def _groq(messages: list[dict], json_mode: bool, max_tokens: int = 4096) -
         payload["reasoning_effort"] = config.GROQ_REASONING_EFFORT
     headers = {"Authorization": f"Bearer {config.GROQ_API_KEY}", "Content-Type": "application/json"}
 
+    import asyncio
+    waited = 0.0
     async with httpx.AsyncClient(timeout=90) as client:
-        for attempt in range(3):
+        for attempt in range(5):
             resp = await client.post(GROQ_URL, json=payload, headers=headers)
             if resp.status_code == 200:
                 msg = resp.json()["choices"][0]["message"]
@@ -138,7 +147,15 @@ async def _groq(messages: list[dict], json_mode: bool, max_tokens: int = 4096) -
             body = resp.text[:800]
             log.warning("Groq %s (attempt %s): %s", resp.status_code, attempt + 1, body)
             if resp.status_code == 429:
-                raise ExtractionError("The AI is busy right now. Wait a minute and try again.")
+                try:
+                    wait = float(resp.headers.get("retry-after", "8"))
+                except ValueError:
+                    wait = 8.0
+                if waited + wait <= 20:             # short waits: absorb them here
+                    await asyncio.sleep(wait + 0.5)
+                    waited += wait + 0.5
+                    continue
+                raise BusyError(min(max(wait, 5.0), 60.0))
             if resp.status_code == 400 and "reasoning" in body and "reasoning_effort" in payload:
                 payload.pop("reasoning_effort")          # model does not accept it: retry without
                 continue

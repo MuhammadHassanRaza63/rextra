@@ -124,6 +124,9 @@ async def extract(request: Request, file: list[UploadFile] = File(...), debug: b
 
     try:
         result = await extractor.extract_pages(pages, debug=debug)
+    except extractor.BusyError as e:
+        _hits[_client_ip(request)].pop()          # don't count a document we couldn't process
+        raise HTTPException(503, str(e), headers={"Retry-After": str(int(e.retry_after))})
     except extractor.ExtractionError as e:
         raise HTTPException(422, str(e))
     except httpx.HTTPError:

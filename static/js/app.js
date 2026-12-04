@@ -38,7 +38,8 @@ async function post(path, body, asBlob = false) {
     try { msg = (await res.json()).detail || msg; } catch (_) {
       if (res.status === 413) msg = `This file is too large. The limit is ${state.cfg.max_file_mb} MB.`;
     }
-    const err = new Error(typeof msg === "string" ? msg : "Request failed."); err.status = res.status; throw err;
+    const err = new Error(typeof msg === "string" ? msg : "Request failed."); err.status = res.status;
+    err.retryAfter = Number(res.headers.get("Retry-After")) || 0; throw err;
   }
   return asBlob ? res.blob() : res.json();
 }
@@ -85,7 +86,7 @@ function setupUpload() {
 }
 
 let running = 0;
-const CONCURRENCY = 2;
+const CONCURRENCY = 1;   // the free AI tier allows little parallel work; one at a time is faster overall
 
 // Each file is its own document, unless asPages: then all files are pages of ONE document (live scan).
 function enqueue(files, asPages = false) {
@@ -141,6 +142,15 @@ async function upload(item) {
     state.pending = state.pending.filter(p => p !== item);
     state.docs.unshift(doc); save();
   } catch (e) {
+    if (e.status === 503 && (item.retries || 0) < 5) {      // AI rate limit: wait and retry automatically
+      item.retries = (item.retries || 0) + 1;
+      const wait = Math.min(60, e.retryAfter || 15);
+      item.note = `The AI is busy. Retrying in ${wait}s…`;
+      render();
+      await new Promise(r => setTimeout(r, wait * 1000));
+      item.note = "";
+      return upload(item);
+    }
     item.status = "error"; item.error = e.message;
     if (e.status === 429) {
       notice(esc(e.message), "warn");
@@ -185,7 +195,7 @@ function render() {
   for (const p of state.pending) {
     rows.push(`<tr>
       <td></td>
-      <td colspan="4" style="color:var(--ink-2)">${p.status === "error" ? esc(p.error) : "Reading the document…"}</td>
+      <td colspan="4" style="color:var(--ink-2)">${p.status === "error" ? esc(p.error) : esc(p.note || (p.started ? "Reading the document…" : "Waiting in line…"))}</td>
       <td><span class="status ${p.status}">${STATUS[p.status]}</span>${p.status === "error" ? ` <button class="x" data-dismiss="${p.tmp}" aria-label="Dismiss">✕</button>` : ""}</td>
       <td class="file">${esc(p.filename)}</td></tr>`);
   }
